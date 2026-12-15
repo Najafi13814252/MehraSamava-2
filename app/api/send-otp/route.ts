@@ -25,9 +25,6 @@ export async function POST(request: NextRequest) {
         }
 
         const { name, mobile } = validation.data;
-        if (!name || name.trim().length < 2) {
-            return NextResponse.json({ success: false, message: "لطفاً نام خود را وارد کنید." }, { status: 400 });
-        }
         await limitOtpSend(request, mobile);
 
         // بررسی وجود کاربر در دیتابیس

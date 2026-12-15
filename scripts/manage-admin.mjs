@@ -7,8 +7,7 @@ if (!['grant', 'revoke'].includes(action) || !/^09\d{9}$/.test(mobile ?? '')) {
 }
 if (action === 'grant') {
   const allowed = (process.env.ADMIN_PHONE_NUMBERS ?? process.env.ADMIN_PHONE_NUMBER ?? '').split(',').map(v => v.trim())
-  const secret = JSON.parse(process.env.ADMIN_TOTP_SECRETS || '{}')[mobile]
-  if (!allowed.includes(mobile) || !/^[A-Z2-7]{32,128}$/.test(secret ?? '')) throw new Error('Configure the admin allowlist and a unique Base32 TOTP secret first')
+  if (!allowed.includes(mobile)) throw new Error('Add the mobile to ADMIN_PHONE_NUMBERS first')
 }
 const connectionString = process.env.ADMIN_DATABASE_URL || process.env.MIGRATION_DATABASE_URL || (process.env.NODE_ENV !== 'production' ? process.env.DATABASE_URL : undefined)
 if (!connectionString) throw new Error('ADMIN_DATABASE_URL or MIGRATION_DATABASE_URL is required')

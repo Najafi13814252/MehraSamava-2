@@ -12,9 +12,9 @@ import {
 } from "@/lib/auth/session";
 
 import { verifyOtpSchema } from "@/schemas/auth";
-import { readJson, requestError, RequestError } from "@/lib/security/request";
+import { readJson, requestError } from "@/lib/security/request";
 import { limitRequest } from "@/lib/security/rate-limit";
-import { adminAuthVersion, verifyAdminTotp } from "@/lib/auth/admin-security";
+import { adminAuthVersion, isAdminMobile } from "@/lib/auth/admin-security";
 
 export async function POST(request: NextRequest) {
     try {
@@ -33,7 +33,8 @@ export async function POST(request: NextRequest) {
             );
         }
 
-        const { mobile, code, adminCode } = validation.data;
+        const { mobile, code } = validation.data;
+        const isAdmin = isAdminMobile(mobile);
         await limitRequest(request, "otp-verify", mobile, 20);
 
         const otp = await prisma.otp.findUnique({
@@ -130,22 +131,13 @@ export async function POST(request: NextRequest) {
                 create: {
                     name: otp.name,
                     mobile,
-                    role: "USER",
+                    role: isAdmin ? "ADMIN" : "USER",
                 },
-                update: {},
+                update: isAdmin ? { role: "ADMIN" } : {},
             });
 
-            let version: string | null = null;
-            if (user.role === "ADMIN") {
-                const step = verifyAdminTotp(mobile, adminCode);
-                version = adminAuthVersion(mobile);
-                if (step === null || !version) throw new RequestError(400, "اطلاعات ورود معتبر نیست؛ کد امنیتی مدیر را بررسی کنید.");
-                const used = await tx.user.updateMany({
-                    where: { id: user.id, OR: [{ adminTotpLastStep: null }, { adminTotpLastStep: { lt: BigInt(step) } }] },
-                    data: { adminTotpLastStep: BigInt(step) },
-                });
-                if (used.count !== 1) throw new RequestError(400, "اطلاعات ورود معتبر نیست.");
-            }
+            // The phone number in ADMIN_PHONE_NUMBERS gets admin access on login.
+            const version = user.role === "ADMIN" ? adminAuthVersion(mobile) : null;
 
             const session = await tx.session.create({
                 data: {

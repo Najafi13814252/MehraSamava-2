@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { readBody, readJson, readForm, assertSameOrigin, RequestError, requestError } from '@/lib/security/request'
 import { rateLimit, clientAddress, limitOtpSend } from '@/lib/security/rate-limit'
-import { adminAuthVersion, totpAt, verifyAdminTotp } from '@/lib/auth/admin-security'
+import { adminAuthVersion, isAdminMobile } from '@/lib/auth/admin-security'
 import { getCurrentUser } from '@/lib/auth/session'
 import { db } from './support/db'
 import { user, jsonRequest } from './support/fixtures'
@@ -65,31 +65,19 @@ it('applies all SMS cost quotas and rejects invalid budget configuration', async
   vi.stubEnv('SMS_DAILY_LIMIT', '-1')
   await expect(limitOtpSend(jsonRequest({}), user.mobile)).rejects.toThrow('SMS_DAILY_LIMIT')
 })
-const secret = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ'
-it.each([[59, '287082'], [1111111109, '081804'], [1111111111, '050471'], [1234567890, '005924'], [2000000000, '279037'], [20000000000, '353130']])('matches RFC 6238 SHA-1 vectors at %s seconds (six-digit suffix)', (seconds, code) => {
-  expect(totpAt(secret, Math.floor(Number(seconds) / 30))).toBe(code)
-})
-it('requires allowlisted admin configuration, allows clock skew, and rejects invalid codes', () => {
-  vi.stubEnv('ADMIN_PHONE_NUMBERS', user.mobile)
-  vi.stubEnv('ADMIN_TOTP_SECRETS', JSON.stringify({ [user.mobile]: secret }))
-  const now = 1234567890000
-  const step = Math.floor(now / 30000)
+it('grants admin access only to allowlisted mobiles', () => {
+  vi.stubEnv('ADMIN_PHONE_NUMBERS', '')
+  expect(isAdminMobile(user.mobile)).toBe(false)
+  expect(adminAuthVersion(user.mobile)).toBeNull()
+  vi.stubEnv('ADMIN_PHONE_NUMBERS', `09999999999, ${user.mobile}`)
+  expect(isAdminMobile(user.mobile)).toBe(true)
   expect(adminAuthVersion(user.mobile)).toMatch(/^[a-f0-9]{64}$/)
-  for (const offset of [-1, 0, 1]) expect(verifyAdminTotp(user.mobile, totpAt(secret, step + offset), now)).toBe(step + offset)
-  for (const code of [undefined, 'x', '000000']) expect(verifyAdminTotp(user.mobile, code, now)).toBeNull()
-  expect(verifyAdminTotp('09999999999', '123456')).toBeNull()
-  for (const value of ['invalid', 'null', '[]', '{}', JSON.stringify({ [user.mobile]: 123 }), JSON.stringify({ [user.mobile]: 'short' })]) {
-    vi.stubEnv('ADMIN_TOTP_SECRETS', value)
-    expect(adminAuthVersion(user.mobile)).toBeNull()
-  }
 })
-it('invalidates old admin sessions on allowlist removal or TOTP rotation', async () => {
+it('invalidates old admin sessions when the mobile leaves the allowlist', async () => {
   cookies.get.mockReturnValue({ value: 'a'.repeat(64) })
-  vi.stubEnv('ADMIN_PHONE_NUMBERS', user.mobile); vi.stubEnv('ADMIN_TOTP_SECRETS', JSON.stringify({ [user.mobile]: secret }))
+  vi.stubEnv('ADMIN_PHONE_NUMBERS', user.mobile)
   db.session.findUnique.mockResolvedValue({ user: { ...user, role: 'ADMIN' }, expiresAt: new Date(Date.now() + 60000), adminAuthVersion: adminAuthVersion(user.mobile) })
   expect(await getCurrentUser()).toMatchObject({ role: 'ADMIN' })
-  vi.stubEnv('ADMIN_TOTP_SECRETS', JSON.stringify({ [user.mobile]: 'A'.repeat(32) }))
-  expect(await getCurrentUser()).toBeNull()
   vi.stubEnv('ADMIN_PHONE_NUMBERS', '')
   expect(await getCurrentUser()).toBeNull()
 })

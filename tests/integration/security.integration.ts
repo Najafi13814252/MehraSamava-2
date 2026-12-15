@@ -86,7 +86,7 @@ it('allows the documented runtime role to read app tables but not alter the sche
 it('provisions and revokes an administrator explicitly and invalidates their sessions', async () => {
   const run = promisify(execFile)
   await prisma.session.create({ data: { userId: 'admin-1', tokenHash: 'cli-session', expiresAt: new Date(Date.now() + 60000) } })
-  const env = { ...process.env, ADMIN_DATABASE_URL: process.env.SECURITY_TEST_DATABASE_URL, ADMIN_PHONE_NUMBERS: '09000000001', ADMIN_TOTP_SECRETS: JSON.stringify({ '09000000001': 'A'.repeat(32) }) }
+  const env = { ...process.env, ADMIN_DATABASE_URL: process.env.SECURITY_TEST_DATABASE_URL, ADMIN_PHONE_NUMBERS: '09000000001' }
   await run(process.execPath, ['scripts/manage-admin.mjs', 'revoke', '09000000001'], { env })
   expect((await prisma.user.findUnique({ where: { id: 'admin-1' } }))?.role).toBe('USER')
   expect(await prisma.session.count({ where: { userId: 'admin-1' } })).toBe(0)

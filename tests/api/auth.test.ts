@@ -4,7 +4,6 @@ import { POST as sendOtp } from '@/app/api/send-otp/route'
 import { POST as verifyOtp } from '@/app/api/verify-otp/route'
 import { hashOtp } from '@/lib/auth/otp'
 import { hashSessionToken } from '@/lib/auth/session'
-import { totpAt } from '@/lib/auth/admin-security'
 import { db } from '../support/db'
 import { jsonRequest, user } from '../support/fixtures'
 import { sendOtpSms } from '@/lib/sms'
@@ -15,16 +14,27 @@ vi.mock('@/lib/sms', () => ({ sendOtpSms: vi.fn() }))
 const sms = vi.mocked(sendOtpSms)
 const sendBody = { mobile: user.mobile, name: user.name }
 beforeEach(() => { sms.mockReset(); vi.spyOn(console, 'error').mockImplementation(() => {}) })
-it('retires membership lookup without querying the database', async () => {
-  const response = await checkMobile()
-  expect(response.status).toBe(410)
-  expect(await response.json()).not.toHaveProperty('exists')
-  expect(db.user.findUnique).not.toHaveBeenCalled()
+it('checks whether a mobile already exists', async () => {
+  db.user.findUnique.mockResolvedValueOnce({ id: user.id }).mockResolvedValueOnce(null)
+  const found = await checkMobile(jsonRequest({ mobile: user.mobile }))
+  expect(found.status).toBe(200)
+  expect(found.headers.get('cache-control')).toBe('no-store')
+  expect(await found.json()).toEqual({ exists: true })
+  expect(db.user.findUnique).toHaveBeenCalledWith({ where: { mobile: user.mobile }, select: { id: true } })
+  expect(await (await checkMobile(jsonRequest({ mobile: user.mobile }))).json()).toEqual({ exists: false })
+  expect((await checkMobile(jsonRequest({ mobile: 'bad' }))).status).toBe(400)
 })
-it('requires a name uniformly for both old and new accounts', async () => {
-  for (const body of [{ mobile: 'bad' }, { mobile: user.mobile }]) expect((await sendOtp(jsonRequest(body))).status).toBe(400)
-  expect(db.user.findUnique).not.toHaveBeenCalled()
+it('rejects an invalid mobile and requires a name only for new accounts', async () => {
+  expect((await sendOtp(jsonRequest({ mobile: 'bad' }))).status).toBe(400)
+  db.user.findUnique.mockResolvedValueOnce(null)
+  expect((await sendOtp(jsonRequest({ mobile: user.mobile }))).status).toBe(400)
+  expect(db.otp.upsert).not.toHaveBeenCalled()
   expect(sms).not.toHaveBeenCalled()
+  vi.stubEnv('NODE_ENV', 'production')
+  db.user.findUnique.mockResolvedValueOnce(user)
+  expect((await sendOtp(jsonRequest({ mobile: user.mobile }))).status).toBe(200)
+  expect(sms).toHaveBeenCalledOnce()
+  expect(db.otp.upsert).toHaveBeenCalledWith(expect.objectContaining({ create: expect.objectContaining({ name: user.name }) }))
 })
 it('enforces database quotas before sending SMS', async () => {
   db.$queryRaw.mockResolvedValue([{ count: 11, retryAfter: 60 }])
@@ -76,8 +86,8 @@ it('increments attempts on an incorrect code', async () => {
   expect((await verifyOtp(jsonRequest({ mobile: user.mobile, code: '654321' }))).status).toBe(400)
   expect(db.otp.updateMany).toHaveBeenCalledWith({ where: { id: 'otp-1', codeHash: hashOtp(user.mobile, '123456'), attempts: { lt: 5 } }, data: { attempts: { increment: 1 } } })
 })
-it('creates ordinary accounts even if the mobile matches the old admin bootstrap variable', async () => {
-  vi.stubEnv('ADMIN_PHONE_NUMBER', user.mobile)
+it('creates ordinary accounts when the mobile is not in the admin allowlist', async () => {
+  vi.stubEnv('ADMIN_PHONE_NUMBERS', '')
   db.otp.findUnique.mockResolvedValue(validOtp()); db.otp.deleteMany.mockResolvedValue({ count: 1 })
   db.user.upsert.mockResolvedValue(user); db.session.create.mockImplementation(async ({ data }) => data)
   expect((await verifyOtp(jsonRequest({ mobile: user.mobile, code: '123456' }))).status).toBe(200)
@@ -91,19 +101,12 @@ it('rejects OTP reuse before creating a session', async () => {
   expect((await verifyOtp(jsonRequest({ mobile: user.mobile, code: '123456' }))).status).toBe(400)
   expect(db.user.upsert).not.toHaveBeenCalled()
 })
-it('requires an independently verified, unused TOTP for administrator sessions', async () => {
-  const secret = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ'
-  vi.stubEnv('ADMIN_PHONE_NUMBERS', user.mobile); vi.stubEnv('ADMIN_TOTP_SECRETS', JSON.stringify({ [user.mobile]: secret }))
+it('grants admin access to the allowlisted mobile on OTP login without an extra code', async () => {
+  vi.stubEnv('ADMIN_PHONE_NUMBERS', user.mobile)
   db.otp.findUnique.mockResolvedValue(validOtp()); db.otp.deleteMany.mockResolvedValue({ count: 1 })
   db.user.upsert.mockResolvedValue({ ...user, role: 'ADMIN' }); db.session.create.mockImplementation(async ({ data }) => data)
-  const body = { mobile: user.mobile, code: '123456' }
-  expect((await verifyOtp(jsonRequest(body))).status).toBe(400)
-  expect(db.session.create).not.toHaveBeenCalled()
-  const adminCode = totpAt(secret, Math.floor(Date.now() / 30000))
-  db.user.updateMany.mockResolvedValueOnce({ count: 1 }).mockResolvedValueOnce({ count: 0 })
-  expect((await verifyOtp(jsonRequest({ ...body, adminCode }))).status).toBe(200)
+  const response = await verifyOtp(jsonRequest({ mobile: user.mobile, code: '123456' }))
+  expect(response.status).toBe(200)
+  expect(db.user.upsert).toHaveBeenCalledWith(expect.objectContaining({ create: expect.objectContaining({ role: 'ADMIN' }), update: { role: 'ADMIN' } }))
   expect(db.session.create).toHaveBeenCalledWith({ data: expect.objectContaining({ adminAuthVersion: expect.stringMatching(/^[a-f0-9]{64}$/) }) })
-  cookieStore.set.mockClear()
-  expect((await verifyOtp(jsonRequest({ ...body, adminCode }))).status).toBe(400)
-  expect(cookieStore.set).not.toHaveBeenCalled()
 })

@@ -12,11 +12,16 @@ export const sendOtpSchema = z.object({
         .regex(/^09\d{9}$/, "شماره موبایل معتبر نیست"),
 });
 
+export const checkMobileSchema = z.object({
+    mobile: z.string()
+        .trim()
+        .regex(/^09\d{9}$/, "شماره موبایل معتبر نیست"),
+});
+
 export const verifyOtpSchema = z.object({
     mobile: z.string()
         .regex(/^09\d{9}$/, "شماره موبایل معتبر نیست"),
 
     code: z.string()
         .regex(/^\d{6}$/, "کد تایید باید ۶ رقم باشد"),
-    adminCode: z.string().regex(/^\d{6}$/).optional(),
 });

@@ -19,7 +19,6 @@ function LoginPage() {
     const [name, setName] = useState("");
     const [phone, setPhone] = useState("");
     const [code, setCode] = useState("");
-    const [adminCode, setAdminCode] = useState("");
 
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState("");
@@ -79,7 +78,38 @@ function LoginPage() {
             return;
         }
 
-        setStep("register");
+        try {
+            setLoading(true);
+
+            const response = await fetch("/api/check-mobile", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                },
+                body: JSON.stringify({ mobile: phone }),
+            });
+
+            const result = await response.json();
+
+            if (!response.ok) {
+                throw new Error(
+                    result.message || "بررسی شماره موبایل ناموفق بود."
+                );
+            }
+
+            if (result.exists) {
+                // کاربر قبلاً ثبت‌نام کرده؛ نام از دیتابیس خوانده می‌شود.
+                await sendOtp();
+            } else {
+                setStep("register");
+            }
+        } catch (error) {
+            setError(
+                errorMessage(error, "ارتباط برقرار نشد. اتصال اینترنت را بررسی کنید و دوباره تلاش کنید.")
+            );
+        } finally {
+            setLoading(false);
+        }
     };
 
     // مرحله دوم: ثبت نام و ارسال OTP
@@ -137,7 +167,6 @@ function LoginPage() {
                 body: JSON.stringify({
                     mobile: phone,
                     code,
-                    ...(adminCode ? { adminCode } : {}),
                 }),
             });
 
@@ -166,7 +195,6 @@ function LoginPage() {
 
         setError("");
         setCode("");
-        setAdminCode("");
 
         if (step === "verify") {
             setStep("mobile");
@@ -364,14 +392,6 @@ function LoginPage() {
                             {error}
                         </p>
                     )}
-
-                    <details className="w-full text-sm">
-                        <summary>ورود مدیر</summary>
-                        <label htmlFor="admin-code">کد امنیتی برنامه رمزساز</label>
-                        <input id="admin-code" type="text" inputMode="numeric" autoComplete="off" dir="ltr"
-                            maxLength={6} value={adminCode} onChange={(e) => setAdminCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
-                            className="bg-gray-100 border rounded py-2 px-3 w-full" />
-                    </details>
 
                     <Button
                         type="submit"

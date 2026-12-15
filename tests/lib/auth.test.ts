@@ -69,7 +69,6 @@ describe('sessions', () => {
     db.session.findUnique.mockResolvedValue({ expiresAt: new Date(Date.now() + 60000), user })
     await expect(requireAdmin()).rejects.toThrow('NEXT_NOT_FOUND')
     vi.stubEnv('ADMIN_PHONE_NUMBERS', user.mobile)
-    vi.stubEnv('ADMIN_TOTP_SECRETS', JSON.stringify({ [user.mobile]: 'A'.repeat(32) }))
     db.session.findUnique.mockResolvedValue({ expiresAt: new Date(Date.now() + 60000), adminAuthVersion: adminAuthVersion(user.mobile), user: { ...user, role: 'ADMIN' } })
     expect(await requireAdmin()).toMatchObject({ role: 'ADMIN' })
   })

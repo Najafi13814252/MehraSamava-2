@@ -15,7 +15,7 @@ it('keeps submit disabled until the phone is complete', async () => {
   expect(fetch).not.toHaveBeenCalled()
 })
 it('registers new users, verifies OTP and opens their library', async () => {
-  vi.mocked(fetch).mockResolvedValueOnce(Response.json({ success: true })).mockResolvedValueOnce(Response.json({ success: true }))
+  vi.mocked(fetch).mockResolvedValueOnce(Response.json({ exists: false })).mockResolvedValueOnce(Response.json({ success: true })).mockResolvedValueOnce(Response.json({ success: true }))
   const user = userEvent.setup()
   render(<LoginPage />)
   await user.type(screen.getByLabelText('شماره همراه'), '09123456789')
@@ -26,18 +26,20 @@ it('registers new users, verifies OTP and opens their library', async () => {
   await user.click(screen.getByRole('button', { name: 'تأیید و ورود' }))
   await waitFor(() => expect(replace).toHaveBeenCalledWith('/library'))
   expect(refresh).toHaveBeenCalled()
-  expect(fetch).toHaveBeenNthCalledWith(1, '/api/send-otp', expect.objectContaining({ body: JSON.stringify({ mobile: '09123456789', name: 'کاربر تست' }) }))
-  expect(fetch).toHaveBeenNthCalledWith(2, '/api/verify-otp', expect.objectContaining({ body: JSON.stringify({ mobile: '09123456789', code: '123456' }) }))
+  expect(fetch).toHaveBeenNthCalledWith(1, '/api/check-mobile', expect.objectContaining({ body: JSON.stringify({ mobile: '09123456789' }) }))
+  expect(fetch).toHaveBeenNthCalledWith(2, '/api/send-otp', expect.objectContaining({ body: JSON.stringify({ mobile: '09123456789', name: 'کاربر تست' }) }))
+  expect(fetch).toHaveBeenNthCalledWith(3, '/api/verify-otp', expect.objectContaining({ body: JSON.stringify({ mobile: '09123456789', code: '123456' }) }))
 })
-it('uses the same flow for existing users and displays invalid OTP errors', async () => {
-  vi.mocked(fetch).mockResolvedValueOnce(Response.json({ success: true })).mockResolvedValueOnce(Response.json({ message: 'کد اشتباه است' }, { status: 400 }))
+it('skips the name step for existing users and displays invalid OTP errors', async () => {
+  vi.mocked(fetch).mockResolvedValueOnce(Response.json({ exists: true })).mockResolvedValueOnce(Response.json({ success: true })).mockResolvedValueOnce(Response.json({ message: 'کد اشتباه است' }, { status: 400 }))
   const user = userEvent.setup()
   render(<LoginPage />)
   await user.type(screen.getByLabelText('شماره همراه'), '09123456789')
   await user.click(screen.getByRole('button', { name: 'ادامه' }))
-  await user.type(await screen.findByLabelText('نام'), 'کاربر تست')
-  await user.click(screen.getByRole('button', { name: 'دریافت کد تأیید' }))
-  await user.type(await screen.findByLabelText('کد تأیید'), '123456')
+  expect(await screen.findByLabelText('کد تأیید')).toBeInTheDocument()
+  expect(screen.queryByLabelText('نام')).not.toBeInTheDocument()
+  expect(fetch).toHaveBeenNthCalledWith(2, '/api/send-otp', expect.objectContaining({ body: JSON.stringify({ mobile: '09123456789' }) }))
+  await user.type(screen.getByLabelText('کد تأیید'), '123456')
   await user.click(screen.getByRole('button', { name: 'تأیید و ورود' }))
   expect(await screen.findByRole('alert')).toHaveTextContent('کد اشتباه است')
   expect(replace).not.toHaveBeenCalled()
@@ -48,7 +50,7 @@ it('uses the same flow for existing users and displays invalid OTP errors', asyn
 it('accepts Persian digits and returns to the selected book after login', async () => {
   window.history.replaceState(null,'','/login?next=%2Flibrary%2Fbook-1')
   try {
-    vi.mocked(fetch).mockResolvedValueOnce(Response.json({ success:true })).mockResolvedValueOnce(Response.json({ success:true }))
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json({ exists:false })).mockResolvedValueOnce(Response.json({ success:true })).mockResolvedValueOnce(Response.json({ success:true }))
     const user=userEvent.setup()
     render(<LoginPage />)
     await user.type(screen.getByLabelText('شماره همراه'),'۰۹۱۲۳۴۵۶۷۸۹')
@@ -62,7 +64,7 @@ it('accepts Persian digits and returns to the selected book after login', async 
   } finally {window.history.replaceState(null,'','/')}
 })
 it('explains a network failure and leaves the login form ready to retry',async()=>{
-  vi.mocked(fetch).mockRejectedValueOnce(new TypeError('Failed to fetch'))
+  vi.mocked(fetch).mockResolvedValueOnce(Response.json({ exists:false })).mockRejectedValueOnce(new TypeError('Failed to fetch'))
   const user=userEvent.setup()
   render(<LoginPage />)
   await user.type(screen.getByLabelText('شماره همراه'),'09123456789')

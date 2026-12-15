@@ -46,14 +46,14 @@ test('production hides the mock gateway and protects chapter streaming', async (
 })
 
 
-test('production rejects forged session cookies and retires account enumeration', async ({ request }) => {
+test('production rejects forged session cookies and guards mobile lookup', async ({ request }) => {
   const response = await request.get('/library/test/listen', { headers: { cookie: 'auth_session=forged' }, maxRedirects: 0 })
   expect(response.status()).toBe(307)
-  expect((await request.post('/api/check-mobile', { data: { mobile: '09123456789' } })).status()).toBe(410)
+  expect((await request.post('/api/check-mobile', { data: { mobile: '09123456789' } })).status()).toBe(403)
 })
 
 test('production login rejects cross-site requests before reading credentials', async ({ request }) => {
-  for (const path of ['/api/send-otp', '/api/verify-otp']) {
+  for (const path of ['/api/check-mobile', '/api/send-otp', '/api/verify-otp']) {
     const response = await request.post(path, { headers: { origin: 'https://attacker.invalid' }, data: { mobile: '09123456789', code: '123456' } })
     expect(response.status()).toBe(403)
   }
