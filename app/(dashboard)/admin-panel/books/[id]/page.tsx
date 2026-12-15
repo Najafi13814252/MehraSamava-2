@@ -3,6 +3,7 @@ import BookForm from "../_components/book-form"
 import PageHeader from "@/app/(dashboard)/_components/page-header"
 import { Suspense } from "react"
 import { getEditedUser } from "@/data/dashboard"
+import { getCategoriesForAdmin } from "@/data/category"
 
 export default function EditBookPage({ params }: { params: Promise<{ id: string }> }) {
     return (
@@ -15,13 +16,17 @@ export default function EditBookPage({ params }: { params: Promise<{ id: string 
 async function EditBookHandler({ params }: { params: Promise<{ id: string }> }) {
     const { id } = await params
 
-    const book = await getEditedUser(id)
+    const [book, categories] = await Promise.all([
+        getEditedUser(id),
+        getCategoriesForAdmin(),
+    ])
     if (!book) notFound()
     return (
         <>
             <PageHeader title={`ویرایش: ${book.title}`} />
             <BookForm
                 bookId={book.id}
+                categories={categories.map((c) => ({ id: c.id, name: c.name }))}
                 initial={{
                     title: book.title,
                     description: book.description,
@@ -39,6 +44,7 @@ async function EditBookHandler({ params }: { params: Promise<{ id: string }> }) 
                         id: c.id, title: c.title, audioKey: c.audioKey,
                         audioName: c.audioName, duration: c.duration,
                     })),
+                    categoryIds: book.categories.map((c) => c.id),
                 }}
             />
         </>

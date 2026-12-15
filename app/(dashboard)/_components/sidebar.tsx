@@ -8,7 +8,7 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import {
   Home01Icon, Image01Icon, UserMultipleIcon,
   Book02Icon, Gift,
-  CreditCardIcon,
+  CreditCardIcon, Folder01Icon,
   Logout,
 } from "@hugeicons/core-free-icons"
 import { cn } from "@/lib/cn"
@@ -19,6 +19,7 @@ const items = [
   { href: "/admin-panel/users", label: "کاربران", icon: UserMultipleIcon },
   { href: "/admin-panel/payments", label: "پرداخت‌ها", icon: CreditCardIcon },
   { href: "/admin-panel/books", label: "کتاب‌ها", icon: Book02Icon },
+  { href: "/admin-panel/categories", label: "دسته‌بندی‌ها", icon: Folder01Icon },
   { href: "/admin-panel/contests", label: "مسابقه و قرعه‌کشی", icon: Gift },
   { href: "/library", label: "خروج از پنل", icon: Logout },
 ]

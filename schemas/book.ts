@@ -22,6 +22,7 @@ export const bookSchema = z.object({
     imageUrl: z.string().regex(/^\/api\/files\/images\/[\w-]+\.(jpg|png|webp)$/, "جلد کتاب آپلود نشده است"),
     imageKey: z.string().regex(/^images\/[\w-]+\.(jpg|png|webp)$/),
     chapters: z.array(chapterSchema).min(1, "حداقل یک فصل لازم است").max(60),
+    categoryIds: z.array(z.string().trim().min(1)).max(20).optional(),
 })
 
 export type BookInput = z.infer<typeof bookSchema>

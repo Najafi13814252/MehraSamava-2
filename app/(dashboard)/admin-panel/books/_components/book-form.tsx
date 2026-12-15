@@ -26,12 +26,14 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 export default function BookForm({
     initial,
     bookId,
+    categories = [],
 }: {
     initial: BookInput
     bookId?: string
+    categories?: { id: string; name: string }[]
 }) {
     const router = useRouter()
-    const [form, setForm] = useState<BookInput>(initial)
+    const [form, setForm] = useState<BookInput>({ ...initial, categoryIds: initial.categoryIds ?? [] })
     const [error, setError] = useState("")
     const [pending, start] = useTransition()
     const [coverUploading, setCoverUploading] = useState(false)
@@ -39,6 +41,18 @@ export default function BookForm({
 
     const set = <K extends keyof BookInput>(key: K, value: BookInput[K]) =>
         setForm((f) => ({ ...f, [key]: value }))
+
+    function toggleCategory(id: string) {
+        setForm((f) => {
+            const current = f.categoryIds ?? []
+            return {
+                ...f,
+                categoryIds: current.includes(id)
+                    ? current.filter((c) => c !== id)
+                    : [...current, id],
+            }
+        })
+    }
 
     async function uploadCover(file: File) {
         setError("")
@@ -210,6 +224,39 @@ export default function BookForm({
                     />
                     منتشر شود (در کتابخانه نمایش داده شود)
                 </label>
+            </section>
+
+            {/* دسته‌بندی‌ها */}
+            <section className="bg-white border border-gray-middle rounded-lg p-4 space-y-3">
+                <div>
+                    <h2 className="font-bold text-sm">دسته‌بندی‌ها</h2>
+                    <p className="text-xs text-foreground-2 mt-1">کتاب در کتابخانه زیر دسته‌بندی‌های انتخاب‌شده نمایش داده می‌شود.</p>
+                </div>
+                {categories.length ? (
+                    <div className="flex flex-wrap gap-2">
+                        {categories.map((c) => {
+                            const checked = (form.categoryIds ?? []).includes(c.id)
+                            return (
+                                <label
+                                    key={c.id}
+                                    className="flex items-center gap-2 text-sm cursor-pointer rounded-lg border border-gray-middle px-3 py-2 hover:bg-gray-light"
+                                >
+                                    <input
+                                        type="checkbox"
+                                        className="size-4 accent-primary"
+                                        checked={checked}
+                                        onChange={() => toggleCategory(c.id)}
+                                    />
+                                    {c.name}
+                                </label>
+                            )
+                        })}
+                    </div>
+                ) : (
+                    <p className="text-xs text-foreground-2">
+                        هنوز دسته‌بندی‌ای ساخته نشده است. از بخش «دسته‌بندی‌ها» در پنل مدیریت دسته‌بندی بسازید.
+                    </p>
+                )}
             </section>
 
             {/* فصل‌ها */}

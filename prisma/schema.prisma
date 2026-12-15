@@ -81,6 +81,15 @@ model Book {
   orderItems OrderItem[]
   contests   Contest[]
   cartItems  CartItem[]
+  categories Category[]
+}
+
+model Category {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  createdAt DateTime @default(now())
+
+  books Book[]
 }
 
 model Chapter {

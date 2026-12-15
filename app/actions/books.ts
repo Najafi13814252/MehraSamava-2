@@ -14,15 +14,17 @@ export async function saveBook(input: unknown, bookId?: string) {
         return { ok: false as const, message: parsed.error.issues[0].message }
     }
 
-    const { chapters, ...book } = parsed.data
+    const { chapters, categoryIds, ...book } = parsed.data
     const durationSec = chapters.reduce((s, c) => s + c.duration, 0)
     const keysToDelete: string[] = []
+    const categoryConnect = (categoryIds ?? []).map((id) => ({ id }))
 
     if (!bookId) {
         await prisma.book.create({
             data: {
                 ...book,
                 durationSec,
+                categories: { connect: categoryConnect },
                 chapters: {
                     create: chapters.map(({ id: _id, ...c }, i) => ({ ...c, position: i + 1 })),
                 },
@@ -43,7 +45,10 @@ export async function saveBook(input: unknown, bookId?: string) {
         }
 
         await prisma.$transaction([
-            prisma.book.update({ where: { id: bookId }, data: { ...book, durationSec } }),
+            prisma.book.update({
+                where: { id: bookId },
+                data: { ...book, durationSec, categories: { set: categoryConnect } },
+            }),
             prisma.chapter.deleteMany({ where: { bookId, id: { notIn: keepIds } } }),
             ...chapters.map(({ id, ...c }, i) =>
                 id

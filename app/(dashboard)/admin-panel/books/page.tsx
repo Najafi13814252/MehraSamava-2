@@ -55,6 +55,13 @@ async function BookHandler({ searchParams }: { searchParams: Promise<{ page?: st
                 },
                 { header: "قیمت", cell: (b) => `${b.price.toLocaleString("fa-IR")} تومان` },
                 { header: "تخفیف", cell: (b) => `${b.discount.toLocaleString("fa-IR")}٪` },
+                {
+                    header: "دسته‌بندی‌ها",
+                    cell: (b) =>
+                        b.categories.length
+                            ? b.categories.map((c) => c.name).join("، ")
+                            : "—",
+                },
                 { header: "فصل‌ها", cell: (b) => `${b._count.chapters.toLocaleString("fa-IR")} · ${formatDuration(b.durationSec)}` },
                 { header: "فروش", cell: (b) => b._count.orderItems.toLocaleString("fa-IR") },
                 {

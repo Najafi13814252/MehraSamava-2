@@ -149,6 +149,7 @@ export async function getBooksInDashboard({ page }: { page: number }) {
             skip: (page - 1) * PAGE_SIZE,
             take: PAGE_SIZE,
             include: {
+                categories: { select: { id: true, name: true } },
                 _count: {
                     select: {
                         chapters: true, orderItems: {
@@ -196,7 +197,10 @@ export async function getEditedUser(id: string) {
     await requireAdmin()
     const book = await prisma.book.findUnique({
         where: { id },
-        include: { chapters: { orderBy: { position: "asc" } } },
+        include: {
+            chapters: { orderBy: { position: "asc" } },
+            categories: { select: { id: true, name: true } },
+        },
     })
 
     return book
