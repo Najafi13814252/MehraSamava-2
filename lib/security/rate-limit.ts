@@ -34,17 +34,17 @@ export async function limitOtpSend(request: Request, mobile: string) {
     const daily = Number(process.env.SMS_DAILY_LIMIT ?? 1000)
     if (!Number.isSafeInteger(daily) || daily < 1) throw new Error("Invalid SMS_DAILY_LIMIT")
     await rateLimit([
-        { key: `sms:ip:${clientAddress(request)}`, limit: 10, windowMs: 600_000 },
-        { key: `sms:minute:${mobile}`, limit: 1, windowMs: 60_000 },
-        { key: `sms:hour:${mobile}`, limit: 5, windowMs: 3_600_000 },
-        { key: `sms:day:${mobile}`, limit: 10, windowMs: 86_400_000 },
+        { key: `sms:ip:${clientAddress(request)}`, limit: 60, windowMs: 600_000 },
+        { key: `sms:minute:${mobile}`, limit: 2, windowMs: 60_000 },
+        { key: `sms:hour:${mobile}`, limit: 10, windowMs: 3_600_000 },
+        { key: `sms:day:${mobile}`, limit: 30, windowMs: 86_400_000 },
         { key: "sms:global", limit: daily, windowMs: 86_400_000 },
     ])
 }
 
 export async function limitRequest(request: Request, scope: string, subject: string, limit: number, windowMs = 60_000) {
     await rateLimit([
-        { key: `${scope}:ip:${clientAddress(request)}`, limit: limit * 3, windowMs },
+        { key: `${scope}:ip:${clientAddress(request)}`, limit: limit * 5, windowMs },
         { key: `${scope}:subject:${subject}`, limit, windowMs },
     ])
 }

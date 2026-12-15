@@ -30,7 +30,7 @@ export async function POST(request: NextRequest) {
     let form: FormData
     try {
         assertSameOrigin(request)
-        await limitRequest(request, "admin-upload", user.id, 10, 600_000)
+        await limitRequest(request, "admin-upload", user.id, 20, 600_000)
         form = await readForm(request, 301 * 1024 * 1024)
     } catch (error) {
         return requestError(error) ?? NextResponse.json({ message: "درخواست نامعتبر است." }, { status: 400 })

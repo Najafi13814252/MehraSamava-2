@@ -41,8 +41,8 @@ export async function POST(request: NextRequest) {
             );
         }
 
-        await limitRequest(request, "payment-create", user.id, 5);
-        await rateLimit([{ key: `payment-day:${user.id}`, limit: 30, windowMs: 86_400_000 }]);
+        await limitRequest(request, "payment-create", user.id, 10);
+        await rateLimit([{ key: `payment-day:${user.id}`, limit: 60, windowMs: 86_400_000 }]);
         if (await prisma.order.count({ where: { userId: user.id, status: "PENDING", createdAt: { gte: new Date(Date.now() - 86_400_000) } } }) >= 10) {
             return NextResponse.json({ message: "ابتدا سفارش‌های در انتظار را تعیین تکلیف کنید." }, { status: 429 });
         }

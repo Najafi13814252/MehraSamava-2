@@ -183,7 +183,7 @@ export async function GET(request: NextRequest) {
     try {
         if (request.url.length > 8192) return new NextResponse(null, { status: 414 });
         const key = request.nextUrl.searchParams.get("Token") ?? pick(request.nextUrl.searchParams, "Authority");
-        if (key && key.length <= 512) await limitRequest(request, "bank-callback", key, 20);
+        if (key && key.length <= 512) await limitRequest(request, "bank-callback", key, 40);
         if (request.nextUrl.searchParams.has("Token")) {
             return await handleSepGet(request);
         }
@@ -203,7 +203,7 @@ export async function POST(request: NextRequest) {
         if (form.has("Token")) {
             const token = form.get("Token");
             if (typeof token !== "string" || token.length > 512) return resultRedirect("failed");
-            await limitRequest(request, "bank-callback", token, 20);
+            await limitRequest(request, "bank-callback", token, 40);
             return await handleSepPost(form);
         }
         // Parse the already bounded form once; never clone and buffer the body twice.
@@ -215,7 +215,7 @@ export async function POST(request: NextRequest) {
         const data = value.Data;
         if (!data || typeof data.Authority !== "string" || typeof data.MerchantId !== "string") return resultRedirect("failed");
         if (data.Authority.length > 512) return resultRedirect("failed");
-        await limitRequest(request, "bank-callback", data.Authority, 20);
+        await limitRequest(request, "bank-callback", data.Authority, 40);
         return await handleCallback({ authority: data.Authority, merchantId: data.MerchantId,
             orderId: typeof data.OrderId === "string" ? data.OrderId : undefined,
             refId: toRefId(data.RefId), status: typeof value.ReturnMessage?.Status === "string" ? value.ReturnMessage.Status : typeof data.Status === "string" ? data.Status : undefined });

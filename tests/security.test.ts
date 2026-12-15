@@ -65,6 +65,18 @@ it('applies all SMS cost quotas and rejects invalid budget configuration', async
   vi.stubEnv('SMS_DAILY_LIMIT', '-1')
   await expect(limitOtpSend(jsonRequest({}), user.mobile)).rejects.toThrow('SMS_DAILY_LIMIT')
 })
+it('allows a second OTP request in a minute and rejects a third with a retry time', async () => {
+  db.$queryRaw.mockResolvedValue([{ count: 2, retryAfter: 30 }])
+  await expect(limitOtpSend(jsonRequest({}), user.mobile)).resolves.toBeUndefined()
+  db.$queryRaw.mockResolvedValue([{ count: 3, retryAfter: 30 }])
+  await expect(limitOtpSend(jsonRequest({}), user.mobile)).rejects.toMatchObject({ status: 429, retryAfter: 30 })
+})
+it('allows up to 60 OTP requests per IP without removing each mobile quota', async () => {
+  db.$queryRaw.mockResolvedValueOnce([{ count: 60, retryAfter: 90 }])
+  await expect(limitOtpSend(jsonRequest({}), user.mobile)).resolves.toBeUndefined()
+  db.$queryRaw.mockResolvedValueOnce([{ count: 61, retryAfter: 90 }])
+  await expect(limitOtpSend(jsonRequest({}), user.mobile)).rejects.toMatchObject({ status: 429, retryAfter: 90 })
+})
 it('grants admin access only to allowlisted mobiles', () => {
   vi.stubEnv('ADMIN_PHONE_NUMBERS', '')
   expect(isAdminMobile(user.mobile)).toBe(false)

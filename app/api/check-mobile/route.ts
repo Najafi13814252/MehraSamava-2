@@ -17,7 +17,7 @@ export async function POST(request: Request) {
         }
 
         const { mobile } = validation.data
-        await limitRequest(request, "check-mobile", mobile, 10, 60_000)
+        await limitRequest(request, "check-mobile", mobile, 20, 60_000)
 
         const user = await prisma.user.findUnique({
             where: { mobile },
