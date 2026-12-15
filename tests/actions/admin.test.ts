@@ -4,6 +4,7 @@ import { saveBook, deleteBook, togglePublish } from '@/app/actions/books'
 import { createBanner, toggleBanner, deleteBanner } from '@/app/actions/banners'
 import { saveContest, toggleContest, reviewVoice, runDraw, removeWinner } from '@/app/actions/contest'
 import { reverifyPayment } from '@/app/actions/payments'
+import { updateUserRole } from '@/app/actions/user'
 import { deleteUploads } from '@/lib/storage'
 import { handleSepCallback } from '@/lib/payment/sep-callback'
 import { verifyMehraPayment } from '@/lib/payment/mehra'
@@ -24,7 +25,7 @@ describe('admin authorization', () => {
     () => saveBook(bookInput), () => deleteBook('b'), () => togglePublish('b', true),
     () => createBanner({}), () => toggleBanner('b', true), () => deleteBanner('b'),
     () => saveContest(contestInput), () => toggleContest('c', true), () => reviewVoice('e', 'APPROVED'),
-    () => runDraw('c', 'p'), () => removeWinner('w'), () => reverifyPayment('p'),
+    () => runDraw('c', 'p'), () => removeWinner('w'), () => reverifyPayment('p'), () => updateUserRole('u', 'ADMIN'),
   ]
   it.each(operations.map((operation, index) => [index, operation] as const))('rejects unauthorized mutation %s before querying', async (_index, operation) => {
     vi.mocked(requireAdmin).mockRejectedValue(new Error('forbidden'))
@@ -125,6 +126,32 @@ describe('contests and draws', () => {
     expect(new Set(data.map((entry: { entryId: string }) => entry.entryId)).size).toBe(2)
     expect(db.contestEntry.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ winner: null, OR: [{ voiceStatus: 'APPROVED' }, { quizAt: { not: null }, score: { gte: 2 } }] }) }))
     expect(db.$transaction).toHaveBeenCalledWith(expect.any(Function), { isolationLevel: 'Serializable' })
+  })
+})
+describe('user roles', () => {
+  it('validates the role and prevents changing your own role', async () => {
+    vi.mocked(requireAdmin).mockResolvedValue({ id: 'admin' } as never)
+    expect((await updateUserRole('admin', 'USER')).ok).toBe(false)
+    expect((await updateUserRole('u1', 'OWNER' as never)).ok).toBe(false)
+    expect(db.user.findUnique).not.toHaveBeenCalled()
+    db.user.findUnique.mockResolvedValue(null)
+    expect((await updateUserRole('missing', 'ADMIN')).ok).toBe(false)
+    expect(db.$transaction).not.toHaveBeenCalled()
+  })
+  it('promotes a user to admin and updates their sessions', async () => {
+    vi.mocked(requireAdmin).mockResolvedValue({ id: 'admin' } as never)
+    db.user.findUnique.mockResolvedValue({ id: 'u1', mobile: '09121234567' })
+    expect((await updateUserRole('u1', 'ADMIN')).ok).toBe(true)
+    expect(db.user.update).toHaveBeenCalledWith({ where: { id: 'u1' }, data: { role: 'ADMIN' } })
+    expect(db.session.updateMany).toHaveBeenCalledWith({ where: { userId: 'u1' }, data: { adminAuthVersion: null } })
+    expect(db.$transaction).toHaveBeenCalled()
+  })
+  it('demotes an admin to user and clears the admin session version', async () => {
+    vi.mocked(requireAdmin).mockResolvedValue({ id: 'admin' } as never)
+    db.user.findUnique.mockResolvedValue({ id: 'u1', mobile: '09121234567' })
+    expect((await updateUserRole('u1', 'USER')).ok).toBe(true)
+    expect(db.user.update).toHaveBeenCalledWith({ where: { id: 'u1' }, data: { role: 'USER' } })
+    expect(db.session.updateMany).toHaveBeenCalledWith({ where: { userId: 'u1' }, data: { adminAuthVersion: null } })
   })
 })
 describe('payment review', () => {

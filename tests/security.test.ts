@@ -73,13 +73,18 @@ it('grants admin access only to allowlisted mobiles', () => {
   expect(isAdminMobile(user.mobile)).toBe(true)
   expect(adminAuthVersion(user.mobile)).toMatch(/^[a-f0-9]{64}$/)
 })
-it('invalidates old admin sessions when the mobile leaves the allowlist', async () => {
+it('rejects stale admin sessions for allowlisted mobiles and honors role changes', async () => {
   cookies.get.mockReturnValue({ value: 'a'.repeat(64) })
   vi.stubEnv('ADMIN_PHONE_NUMBERS', user.mobile)
-  db.session.findUnique.mockResolvedValue({ user: { ...user, role: 'ADMIN' }, expiresAt: new Date(Date.now() + 60000), adminAuthVersion: adminAuthVersion(user.mobile) })
+  db.session.findUnique.mockResolvedValueOnce({ user: { ...user, role: 'ADMIN' }, expiresAt: new Date(Date.now() + 60000), adminAuthVersion: 'stale' })
+  expect(await getCurrentUser()).toBeNull()
+  db.session.findUnique.mockResolvedValueOnce({ user: { ...user, role: 'ADMIN' }, expiresAt: new Date(Date.now() + 60000), adminAuthVersion: adminAuthVersion(user.mobile) })
   expect(await getCurrentUser()).toMatchObject({ role: 'ADMIN' })
   vi.stubEnv('ADMIN_PHONE_NUMBERS', '')
-  expect(await getCurrentUser()).toBeNull()
+  db.session.findUnique.mockResolvedValueOnce({ user: { ...user, role: 'ADMIN' }, expiresAt: new Date(Date.now() + 60000), adminAuthVersion: null })
+  expect(await getCurrentUser()).toMatchObject({ role: 'ADMIN' })
+  db.session.findUnique.mockResolvedValueOnce({ user: { ...user, role: 'USER' }, expiresAt: new Date(Date.now() + 60000), adminAuthVersion: null })
+  expect(await getCurrentUser()).toMatchObject({ role: 'USER' })
 })
 it('rejects malformed session tokens before querying the database', async () => {
   cookies.get.mockReturnValue({ value: 'forged' })

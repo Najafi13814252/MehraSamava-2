@@ -79,7 +79,7 @@ export async function getUserForSessionToken(token: string) {
 
     if (session.user.role === "ADMIN") {
         const version = adminAuthVersion(session.user.mobile);
-        if (!version || session.adminAuthVersion !== version) return null;
+        if (version && session.adminAuthVersion !== version) return null;
     }
 
     // Never serialize internal authentication fields into a Client Component.

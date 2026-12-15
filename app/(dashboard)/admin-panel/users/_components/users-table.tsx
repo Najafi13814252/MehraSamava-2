@@ -6,6 +6,8 @@ import ListFilters from "@/app/(dashboard)/_components/list-filters"
 import DataTable from "@/app/(dashboard)/_components/data-table"
 import Badge from "@/app/(dashboard)/_components/badge"
 import Pagination from "@/app/(dashboard)/_components/pagination"
+import { getCurrentUser } from "@/lib/auth/session"
+import RoleSelect from "./role-select"
 
 export default async function UsersTable({
     searchParams,
@@ -17,6 +19,7 @@ export default async function UsersTable({
     const page = parsePage(sp.page)
 
     const { total, totalPages, users } = await getUsers({ q, page })
+    const currentUser = await getCurrentUser()
 
     return (
         <>
@@ -30,6 +33,12 @@ export default async function UsersTable({
                     { header: "نام", cell: (u) => u.name },
                     { header: "موبایل", cell: (u) => <span dir="ltr">{u.mobile}</span> },
                     { header: "عضویت", cell: (u) => formatDateTime(u.createdAt) },
+                    {
+                        header: "نقش",
+                        cell: (u) => (
+                            <RoleSelect userId={u.id} role={u.role} disabled={u.id === currentUser?.id} />
+                        ),
+                    },
                     {
                         header: "خرید موفق",
                         cell: (u) => {
