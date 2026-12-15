@@ -1,4 +1,4 @@
-FROM hub.hamdocker.ir/node:22-alpine@sha256:2dcba0c1231f6aeb65339ab6c76a46f4c1e5f697de5a48243abdcbf50edbc498 AS base
+FROM docker.arvancloud.ir/node:22-alpine@sha256:2dcba0c1231f6aeb65339ab6c76a46f4c1e5f697de5a48243abdcbf50edbc498 AS base
 RUN apk add --no-cache libc6-compat openssl ffmpeg
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
