@@ -141,6 +141,7 @@ export async function verifyMehraPayment({
             amount: expectedAmount,
             refId,
             cardPan: undefined,
+            code: 200,
             message: "mock",
             raw: null,
         };
@@ -166,16 +167,27 @@ export async function verifyMehraPayment({
         result?.errors == null ||
         (Array.isArray(result.errors) && result.errors.length === 0);
 
+    const code = data?.code ?? result?.code;
+
     const success =
         response.ok &&
-        (data?.code === 100 || result?.code === 0) &&
+        (code === 100 || code === 0 || code === 200) &&
         noErrors;
+
+    if (!success) {
+        console.error(
+            "Mehra verify failed:",
+            response.status,
+            JSON.stringify(result)
+        );
+    }
 
     return {
         success,
         amount: data?.amount,
         refId: data?.refId,
         cardPan: data?.cardPan,
+        code,
         message: data?.message ?? result?.message,
         raw: result,
     };

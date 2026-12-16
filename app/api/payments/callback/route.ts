@@ -99,17 +99,38 @@ async function handleCallback(callback: CallbackInfo | null) {
         verification = await verifyMehraPayment({ authority, refId, expectedAmount: payment.amount });
     } catch (error) {
         console.error("Mehra verify error:", error);
-        await markUnknown(payment.id, "Verify request failed");
-        await prisma.payment.updateMany({ where: { id: payment.id, status: { in: ["PENDING", "UNKNOWN", "FAILED"] } }, data: { candidateRef: String(refId) } });
+        await prisma.payment.updateMany({
+            where: { id: payment.id, status: { in: ["PENDING", "UNKNOWN", "FAILED"] } },
+            data: {
+                status: "UNKNOWN",
+                candidateRef: String(refId),
+                gatewayMessage: "Verify request failed (network/timeout)",
+            },
+        });
         return resultRedirect("pending", payment.orderId);
     }
 
-    if (!verification.success || verification.amount !== payment.amount || verification.refId !== refId) {
-        await markUnknown(
-            payment.id,
-            "Gateway verification was rejected or did not match the payment"
-        );
-        await prisma.payment.updateMany({ where: { id: payment.id, status: { in: ["PENDING", "UNKNOWN", "FAILED"] } }, data: { candidateRef: String(refId) } });
+    const amountMismatch = verification.amount !== undefined && verification.amount !== payment.amount;
+    const refMismatch = verification.refId !== undefined && Number(verification.refId) !== refId;
+
+    if (!verification.success || amountMismatch || refMismatch) {
+        const reason = amountMismatch
+            ? "Amount mismatch"
+            : refMismatch
+                ? "RefId mismatch"
+                : JSON.stringify(
+                    verification.raw?.errors?.length ? verification.raw.errors : verification.message ?? "Verification rejected"
+                );
+
+        await prisma.payment.updateMany({
+            where: { id: payment.id, status: { in: ["PENDING", "UNKNOWN", "FAILED"] } },
+            data: {
+                status: "UNKNOWN",
+                candidateRef: String(refId),
+                gatewayCode: verification.code ?? null,
+                gatewayMessage: reason.slice(0, 2000),
+            },
+        });
         return resultRedirect("pending", payment.orderId);
     }
 
@@ -123,7 +144,8 @@ async function handleCallback(callback: CallbackInfo | null) {
                 status: "PAID",
                 refId: BigInt(refId),
                 candidateRef: null,
-                gatewayCode: 100,
+                cardPan: verification.cardPan ?? payment.cardPan,
+                gatewayCode: verification.code ?? 200,
                 gatewayMessage: "Verified",
                 paidAt,
             },
@@ -216,9 +238,11 @@ export async function POST(request: NextRequest) {
         if (!data || typeof data.Authority !== "string" || typeof data.MerchantId !== "string") return resultRedirect("failed");
         if (data.Authority.length > 512) return resultRedirect("failed");
         await limitRequest(request, "bank-callback", data.Authority, 20);
-        return await handleCallback({ authority: data.Authority, merchantId: data.MerchantId,
+        return await handleCallback({
+            authority: data.Authority, merchantId: data.MerchantId,
             orderId: typeof data.OrderId === "string" ? data.OrderId : undefined,
-            refId: toRefId(data.RefId), status: typeof value.ReturnMessage?.Status === "string" ? value.ReturnMessage.Status : typeof data.Status === "string" ? data.Status : undefined });
+            refId: toRefId(data.RefId), status: typeof value.ReturnMessage?.Status === "string" ? value.ReturnMessage.Status : typeof data.Status === "string" ? data.Status : undefined
+        });
     } catch (error) {
         const response = requestError(error);
         if (response) return response;
