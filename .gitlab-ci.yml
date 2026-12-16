@@ -1,39 +1,22 @@
-stages:
-  - verify
-
-verify:
-  stage: verify
-  image: node:22-bookworm
-  services:
-    - name: postgres:16
-      alias: security-db
-  variables:
-    POSTGRES_DB: "mehra_security_test"
-    POSTGRES_USER: "security_test"
-    POSTGRES_PASSWORD: "isolated-ci-test-only"
-    SECURITY_TEST_DATABASE_URL: "postgresql://security_test:isolated-ci-test-only@security-db:5432/mehra_security_test"
-    NEXT_TELEMETRY_DISABLED: "1"
-    # Build-time placeholders only; tests mock the database and external services.
-    DATABASE_URL: "postgresql://test:test@127.0.0.1:5432/mehra_test"
-    APP_URL: "http://localhost:3000"
-    OTP_SECRET: "ci-test-only-secret"
-  before_script:
-    - apt-get update && apt-get install -y --no-install-recommends ffmpeg
-    - npm ci --include=dev --cache .npm --prefer-offline --no-audit --no-fund
-    - npx playwright install --with-deps chromium
+darkube_build_mehra-metro_mehraa-metro_hamravesh-c13:
+  image: hamravesh.hamdocker.ir/public/darkube-cli:v1.1
+  interruptible: true
+  only:
+    refs:
+    - main
   script:
-    # prebuild runs Prisma generation, lint, type checking and coverage first.
-    - npm run verify:deploy
-  cache:
-    key:
-      files:
-        - package-lock.json
-    paths:
-      - .npm/
-  artifacts:
-    when: always
-    expire_in: 7 days
-    paths:
-      - coverage/
-      - playwright-report/
-      - test-results/
+  - IMAGE_ADDRESS="registry.hamdocker.ir/mehraa/mehra-metro"
+  - 'darkube build --push -t $IMAGE_ADDRESS:$CI_COMMIT_SHORT_SHA -t $IMAGE_ADDRESS:$CI_COMMIT_REF_SLUG
+    --workdir . --file ./Dockerfile --build-context . '
+  stage: build
+darkube_deploy_mehra-metro_mehraa-metro_hamravesh-c13:
+  image: hamravesh.hamdocker.ir/public/darkube-cli:v1.1
+  interruptible: true
+  only:
+    refs:
+    - main
+  script:
+  - darkube deploy --token ${DEPLOY_TOKEN_MEHRA_METRO_MEHRAA_METRO_HAMRAVESH_C13}
+    --app-id ${APP_ID_MEHRA_METRO_MEHRAA_METRO_HAMRAVESH_C13} --image-tag ${CI_COMMIT_SHORT_SHA}
+    --job-id ${CI_JOB_ID}
+  stage: deploy

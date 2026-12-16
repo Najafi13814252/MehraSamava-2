@@ -99,14 +99,8 @@ async function handleCallback(callback: CallbackInfo | null) {
         verification = await verifyMehraPayment({ authority, refId, expectedAmount: payment.amount });
     } catch (error) {
         console.error("Mehra verify error:", error);
-        await prisma.payment.updateMany({
-            where: { id: payment.id, status: { in: ["PENDING", "UNKNOWN", "FAILED"] } },
-            data: {
-                status: "UNKNOWN",
-                candidateRef: String(refId),
-                gatewayMessage: "Verify request failed (network/timeout)",
-            },
-        });
+        await markUnknown(payment.id, "Verify request failed");
+        await prisma.payment.updateMany({ where: { id: payment.id, status: { in: ["PENDING", "UNKNOWN", "FAILED"] } }, data: { candidateRef: String(refId) } });
         return resultRedirect("pending", payment.orderId);
     }
 
@@ -114,22 +108,10 @@ async function handleCallback(callback: CallbackInfo | null) {
     const refMismatch = verification.refId !== undefined && Number(verification.refId) !== refId;
 
     if (!verification.success || amountMismatch || refMismatch) {
-        const reason = amountMismatch
-            ? "Amount mismatch"
-            : refMismatch
-                ? "RefId mismatch"
-                : JSON.stringify(
-                    verification.raw?.errors?.length ? verification.raw.errors : verification.message ?? "Verification rejected"
-                );
-
+        await markUnknown(payment.id, "Gateway verification was rejected or did not match the payment");
         await prisma.payment.updateMany({
             where: { id: payment.id, status: { in: ["PENDING", "UNKNOWN", "FAILED"] } },
-            data: {
-                status: "UNKNOWN",
-                candidateRef: String(refId),
-                gatewayCode: verification.code ?? null,
-                gatewayMessage: reason.slice(0, 2000),
-            },
+            data: { candidateRef: String(refId) },
         });
         return resultRedirect("pending", payment.orderId);
     }
@@ -144,8 +126,7 @@ async function handleCallback(callback: CallbackInfo | null) {
                 status: "PAID",
                 refId: BigInt(refId),
                 candidateRef: null,
-                cardPan: verification.cardPan ?? payment.cardPan,
-                gatewayCode: verification.code ?? 200,
+                gatewayCode: 100,
                 gatewayMessage: "Verified",
                 paidAt,
             },

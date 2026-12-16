@@ -33,7 +33,7 @@ export async function POST(
 
     try {
         json = await readJson(req)
-        await limitRequest(req, "quiz-submit", user.id, 10)
+        await limitRequest(req, "quiz-submit", user.id, 20)
     } catch (error) {
         const response = requestError(error)
         if (response) return response

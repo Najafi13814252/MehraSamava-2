@@ -35,7 +35,7 @@ export async function POST(request: NextRequest) {
 
         const { mobile, code } = validation.data;
         const isAdmin = isAdminMobile(mobile);
-        await limitRequest(request, "otp-verify", mobile, 20);
+        await limitRequest(request, "otp-verify", mobile, 40);
 
         const otp = await prisma.otp.findUnique({
             where: { mobile },

@@ -34,6 +34,13 @@ describe('admin authorization', () => {
   })
 })
 describe('books', () => {
+  it('preserves retained chapter assets and updates category assignments', async () => {
+    db.book.findUnique.mockResolvedValue({ imageKey: bookInput.imageKey, chapters: [{ id: 'chapter-1', audioKey: 'audio/test.mp3' }] })
+    expect(await saveBook({ ...bookInput, categoryIds: ['fiction'], chapters: [{ ...bookInput.chapters[0], id: 'chapter-1' }] }, 'book-1')).toEqual({ ok: true })
+    expect(db.book.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ categories: { set: [{ id: 'fiction' }] } }) }))
+    expect(db.chapter.update).toHaveBeenCalledWith({ where: { id: 'chapter-1', bookId: 'book-1' }, data: { ...bookInput.chapters[0], position: 1 } })
+    expect(deleteUploads).not.toHaveBeenCalled()
+  })
   it('validates input and computes duration and chapter order on creation', async () => {
     expect((await saveBook({})).ok).toBe(false)
     expect(db.book.create).not.toHaveBeenCalled()
@@ -77,6 +84,19 @@ describe('banners', () => {
   })
 })
 describe('contests and draws', () => {
+  it('updates retained questions and prizes and appends new ones before any quiz submission', async () => {
+    db.contest.findUnique.mockResolvedValue({ prizes: [{ id: 'prize-1', title: 'جایزه', _count: { winners: 1 } }] })
+    db.contestEntry.count.mockResolvedValue(0)
+    expect(await saveContest({ ...contestInput,
+      questions: [{ ...contestInput.questions[0], id: 'question-1' }, contestInput.questions[0]],
+      prizes: [{ ...contestInput.prizes[0], id: 'prize-1' }, contestInput.prizes[0]],
+    }, 'contest-1')).toEqual({ ok: true })
+    expect(db.question.deleteMany).toHaveBeenCalledWith({ where: { contestId: 'contest-1', id: { notIn: ['question-1'] } } })
+    expect(db.question.update).toHaveBeenCalledWith({ where: { id: 'question-1', contestId: 'contest-1' }, data: { ...contestInput.questions[0], position: 1 } })
+    expect(db.question.create).toHaveBeenCalledWith({ data: { ...contestInput.questions[0], contestId: 'contest-1', position: 2 } })
+    expect(db.prize.update).toHaveBeenCalledWith({ where: { id: 'prize-1', contestId: 'contest-1' }, data: { ...contestInput.prizes[0], position: 1 } })
+    expect(db.prize.create).toHaveBeenCalledWith({ data: { ...contestInput.prizes[0], contestId: 'contest-1', position: 2 } })
+  })
   it('creates ordered questions and prizes from valid input', async () => {
     expect((await saveContest({})).ok).toBe(false)
     expect((await saveContest(contestInput)).ok).toBe(true)

@@ -1,4 +1,4 @@
-FROM hub.hamdocker.ir/node:22-alpine@sha256:2dcba0c1231f6aeb65339ab6c76a46f4c1e5f697de5a48243abdcbf50edbc498 AS base
+FROM docker.arvancloud.ir/node:22-alpine@sha256:2dcba0c1231f6aeb65339ab6c76a46f4c1e5f697de5a48243abdcbf50edbc498 AS base
 RUN apk add --no-cache libc6-compat openssl ffmpeg
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
@@ -41,21 +41,8 @@ COPY --from=migrator-deps --chown=nextjs:nodejs /app/package.json /migrator/pack
 COPY --from=builder --chown=nextjs:nodejs /app/prisma /migrator/prisma
 COPY --from=builder --chown=nextjs:nodejs /app/prisma7.config.ts /migrator/prisma7.config.ts
 
-# Runs migrations (idempotent) on every container start, then execs CMD.
-RUN printf '%s\n' \
-    '#!/bin/sh' \
-    'set -e' \
-    'if [ -n "$MIGRATION_DATABASE_URL" ]; then' \
-    '  echo "[entrypoint] Applying database migrations..."' \
-    '  (cd /migrator && ./node_modules/.bin/prisma migrate deploy)' \
-    'else' \
-    '  echo "[entrypoint] Migration credential not supplied; apply migrations separately."' \
-    'fi' \
-    'unset MIGRATION_DATABASE_URL ADMIN_DATABASE_URL' \
-    'exec "$@"' \
-    > /app/docker-entrypoint.sh \
-    && chmod +x /app/docker-entrypoint.sh \
-    && chown -R nextjs:nodejs /migrator /app/docker-entrypoint.sh
+# Migrations run at container startup, using runtime database credentials.
+COPY --chown=nextjs:nodejs --chmod=755 deploy/docker-entrypoint.sh /app/docker-entrypoint.sh
 
 RUN mkdir -p /app/uploads && chown -R nextjs:nodejs /app/uploads
 
@@ -67,3 +54,5 @@ EXPOSE 3000
 
 ENTRYPOINT ["/app/docker-entrypoint.sh"]
 CMD ["node", "server.js"]
+
+
