@@ -9,6 +9,7 @@ import {
   Home01Icon, Image01Icon, UserMultipleIcon,
   Book02Icon, Gift,
   CreditCardIcon, Folder01Icon,
+  Route01Icon, QuestionIcon,
   Logout,
 } from "@hugeicons/core-free-icons"
 import { cn } from "@/lib/cn"
@@ -16,6 +17,8 @@ import { cn } from "@/lib/cn"
 const items = [
   { href: "/admin-panel", label: "نمای کلی", icon: Home01Icon },
   { href: "/admin-panel/banners", label: "بنرها", icon: Image01Icon },
+  { href: "/admin-panel/how-it-works", label: "نقشه راه", icon: Route01Icon },
+  { href: "/admin-panel/faqs", label: "سوالات متداول", icon: QuestionIcon },
   { href: "/admin-panel/users", label: "کاربران", icon: UserMultipleIcon },
   { href: "/admin-panel/payments", label: "پرداخت‌ها", icon: CreditCardIcon },
   { href: "/admin-panel/books", label: "کتاب‌ها", icon: Book02Icon },
@@ -123,7 +126,7 @@ export default function Sidebar({ adminName }: { adminName: string }) {
         aria-label="منوی مدیریت"
         aria-hidden={!mobileOpen}
         className={cn(
-          "lg:hidden fixed inset-y-0 right-0 z-[60] flex w-[min(18rem,85vw)] flex-col border-l border-gray-middle bg-white shadow-xl transition-transform duration-300",
+          "lg:hidden fixed inset-y-0 right-0 z-60 flex w-[min(18rem,85vw)] flex-col border-l border-gray-middle bg-white shadow-xl transition-transform duration-300",
           mobileOpen ? "translate-x-0" : "translate-x-full pointer-events-none"
         )}
       >

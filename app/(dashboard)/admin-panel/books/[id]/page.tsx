@@ -37,6 +37,7 @@ async function EditBookHandler({ params }: { params: Promise<{ id: string }> }) 
                     price: book.price,
                     discount: book.discount,
                     period: book.period,
+                    priority: book.priority,
                     isPublished: book.isPublished,
                     imageUrl: book.imageUrl,
                     imageKey: book.imageKey,

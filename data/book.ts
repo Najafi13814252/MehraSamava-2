@@ -25,6 +25,27 @@ export async function getBooks() {
     return books
 }
 
+export async function getPriorityBooks() {
+    const books = await prisma.book.findMany({
+        where: { isPublished: true },
+        select: {
+            id: true,
+            imageUrl: true,
+            title: true,
+            discount: true,
+            price: true,
+            author: true,
+            narrator: true,
+            durationSec: true,
+            period: true,
+        },
+        orderBy: [{ priority: 'desc' }, { period: 'asc' }],
+        take: 10,
+    })
+
+    return books
+}
+
 export async function getBookById(bookId: string) {
     "use cache"
     cacheTag(`book:${bookId}`)

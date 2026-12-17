@@ -42,7 +42,7 @@
 }
 /* Shared responsive product layout and accessible feedback. */
 .page-shell { width: 100%; max-width: 1180px; margin-inline: auto; padding-inline: clamp(16px, 4vw, 36px); }
-.site-header { background: rgba(255,255,255,.97); border-bottom: 1px solid var(--gray-middle); }
+.site-header { position: sticky; top: 0; z-index: 50; background: rgba(255,255,255,.97); border-bottom: 1px solid var(--gray-middle); backdrop-filter: blur(8px); }
 .site-header a { min-height: 44px; display: inline-flex; align-items: center; }
 .site-header a:hover { color: var(--primary); }
 .eyebrow { font-size: .75rem; font-weight: 600; color: var(--primary); line-height: 1.8; }
@@ -54,6 +54,9 @@
 .home-hero h1 { font-size: clamp(2rem, 4vw, 3.5rem); font-weight: 700; line-height: 1.65; letter-spacing: -.035em; }
 .featured-book { display: block; padding: 24px; background: white; border: 1px solid var(--gray-middle); border-radius: 22px; }
 .book-grid { display: grid; grid-template-columns: minmax(0,1fr); gap: 20px; }
+.book-scroll { display: flex; gap: 20px; overflow-x: auto; padding-bottom: 12px; scroll-snap-type: x mandatory; scroll-behavior: smooth; scrollbar-width: none; }
+.book-scroll::-webkit-scrollbar { display: none; }
+.book-scroll > * { flex: 0 0 min(85vw, 280px); scroll-snap-align: start; }
 .book-tile { display: block; min-width: 0; border: 1px solid var(--gray-middle); background: white; border-radius: 20px; padding: 12px; transition: border-color .2s, box-shadow .2s; }
 .book-tile:hover { border-color: var(--primary); box-shadow: 0 8px 24px #29272f0a; }
 .empty-state { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; min-height: 240px; padding: 32px 20px; border: 1px dashed var(--gray-middle); border-radius: 20px; background: var(--gray-light); text-align: center; }

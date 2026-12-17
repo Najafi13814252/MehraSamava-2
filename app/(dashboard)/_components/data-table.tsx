@@ -1,7 +1,7 @@
 import { ReactNode } from "react"
 import EmptyState from "@/components/feedback/empty-state"
 
-export type Column<T> = { header: string; cell: (row: T) => ReactNode }
+export type Column<T> = { header: ReactNode; cell: (row: T) => ReactNode }
 
 export default function DataTable<T>({
     columns, rows, empty = "موردی یافت نشد.",
@@ -11,8 +11,8 @@ export default function DataTable<T>({
             <table className="w-full text-sm">
                 <thead className="bg-gray-light text-foreground-2">
                     <tr>
-                        {columns.map(c => (
-                            <th key={c.header} className="text-right font-medium px-4 py-3">{c.header}</th>
+                        {columns.map((c, i) => (
+                            <th key={i} className="text-right font-medium px-4 py-3">{c.header}</th>
                         ))}
                     </tr>
                 </thead>
@@ -21,8 +21,8 @@ export default function DataTable<T>({
                         <tr><td colSpan={columns.length} className="p-4"><EmptyState title={empty} description="هنوز رکوردی برای نمایش در این فهرست وجود ندارد. اگر جست‌وجو کرده‌اید، عبارت یا فیلتر را تغییر دهید." /></td></tr>
                     ) : rows.map((row, i) => (
                         <tr key={i} className="hover:bg-gray-light/60">
-                            {columns.map(c => (
-                                <td key={c.header} className="px-4 py-3">{c.cell(row)}</td>
+                            {columns.map((c, i) => (
+                                <td key={i} className="px-4 py-3">{c.cell(row)}</td>
                             ))}
                         </tr>
                     ))}

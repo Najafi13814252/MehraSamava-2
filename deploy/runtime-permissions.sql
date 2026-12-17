@@ -9,7 +9,8 @@ END $$;
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
 GRANT USAGE ON SCHEMA public TO mehra_runtime;
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE
-  "User", "Otp", "Session", "Book", "Chapter", "Banner", "Contest", "Question",
+  "User", "Otp", "Session", "Book", "Chapter", "Category", "_CategoryToBook",
+  "Banner", "HowItWorksStep", "Faq", "Contest", "Question",
   "Prize", "ContestEntry", "Winner", "Draw", "Order", "OrderItem", "CartItem",
   "Payment", "SecurityRateLimit"
 TO mehra_runtime;

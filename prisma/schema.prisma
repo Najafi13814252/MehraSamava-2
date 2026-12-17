@@ -73,6 +73,7 @@ model Book {
   publisher       String
   audioPublishing String
   period          Int      @default(1)
+  priority        Int      @default(0)
   durationSec     Int      @default(0)
   isPublished     Boolean  @default(false)
   createdAt       DateTime @default(now())
@@ -115,6 +116,26 @@ model Banner {
   position  Int      @default(0)
   isActive  Boolean  @default(true)
   createdAt DateTime @default(now())
+}
+
+model HowItWorksStep {
+  id          String   @id @default(cuid())
+  title       String
+  description String
+  position    Int      @default(0)
+  createdAt   DateTime @default(now())
+
+  @@index([position])
+}
+
+model Faq {
+  id        String   @id @default(cuid())
+  question  String
+  answer    String
+  position  Int      @default(0)
+  createdAt DateTime @default(now())
+
+  @@index([position])
 }
 
 model Contest {

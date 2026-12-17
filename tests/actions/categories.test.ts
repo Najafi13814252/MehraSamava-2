@@ -1,18 +1,19 @@
 import { beforeEach, expect, it, vi } from 'vitest'
-import { createCategory, deleteCategory } from '@/app/actions/categories'
+import { createCategory, deleteCategory, updateCategory } from '@/app/actions/categories'
 import { requireAdmin } from '@/lib/auth/admin'
-import { FREE_CATEGORY_ID } from '@/lib/categories'
 import { revalidatePath } from 'next/cache'
 import { db } from '../support/db'
 
 vi.mock('@/lib/auth/admin', () => ({ requireAdmin: vi.fn() }))
 beforeEach(() => { vi.mocked(requireAdmin).mockReset().mockResolvedValue({ id: 'admin' } as never) })
 
-it('requires admin access before creating or deleting categories', async () => {
+it('requires admin access before creating, updating or deleting categories', async () => {
   vi.mocked(requireAdmin).mockRejectedValue(new Error('forbidden'))
   await expect(createCategory('داستان')).rejects.toThrow('forbidden')
+  await expect(updateCategory('category-1', 'داستان')).rejects.toThrow('forbidden')
   await expect(deleteCategory('category-1')).rejects.toThrow('forbidden')
   expect(db.category.findUnique).not.toHaveBeenCalled()
+  expect(db.category.update).not.toHaveBeenCalled()
   expect(db.category.delete).not.toHaveBeenCalled()
 })
 
@@ -36,9 +37,19 @@ it.each(['  داستان  ', { name: '  داستان  ' }])('creates a trimmed c
   expect(revalidatePath).toHaveBeenCalledWith('/library')
 })
 
-it('protects the built-in free category and deletes other categories', async () => {
-  expect((await deleteCategory(FREE_CATEGORY_ID)).ok).toBe(false)
-  expect(db.category.delete).not.toHaveBeenCalled()
+it('updates a category name and rejects duplicates from other categories', async () => {
+  db.category.findUnique.mockResolvedValue({ id: 'other' })
+  expect((await updateCategory('category-1', '  داستان  ')).ok).toBe(false)
+  expect(db.category.update).not.toHaveBeenCalled()
+
+  db.category.findUnique.mockResolvedValue({ id: 'category-1' })
+  expect(await updateCategory('category-1', '  داستان  ')).toEqual({ ok: true })
+  expect(db.category.update).toHaveBeenCalledWith({ where: { id: 'category-1' }, data: { name: 'داستان' } })
+  expect(revalidatePath).toHaveBeenCalledWith('/admin-panel/categories')
+  expect(revalidatePath).toHaveBeenCalledWith('/library')
+})
+
+it('deletes categories', async () => {
   expect(await deleteCategory('category-1')).toEqual({ ok: true })
   expect(db.category.delete).toHaveBeenCalledWith({ where: { id: 'category-1' } })
   expect(revalidatePath).toHaveBeenCalledWith('/library')

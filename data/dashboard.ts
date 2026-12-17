@@ -138,14 +138,49 @@ export async function getRecentOrders() {
     })
 }
 
-export async function getBooksInDashboard({ page }: { page: number }) {
+export type BookSort = "createdAt" | "price" | "discount" | "priority" | "sales"
+export type SortDir = "asc" | "desc"
+export type BookStatusFilter = "" | "published" | "draft"
+
+const bookSorts: BookSort[] = ["createdAt", "price", "discount", "priority", "sales"]
+
+export function parseBookSort(value: string | undefined): BookSort {
+    return bookSorts.includes(value as BookSort) ? (value as BookSort) : "createdAt"
+}
+
+export function parseSortDir(value: string | undefined): SortDir {
+    return value === "asc" ? "asc" : "desc"
+}
+
+export function parseBookStatus(value: string | undefined): BookStatusFilter {
+    return value === "published" || value === "draft" ? value : ""
+}
+
+export async function getBooksInDashboard({ page, q = "", status = "", sort = "createdAt", dir = "desc" }: {
+    page: number
+    q?: string
+    status?: BookStatusFilter
+    sort?: BookSort
+    dir?: SortDir
+}) {
 
     await requireAdmin()
     const PAGE_SIZE = 20
+    const where = {
+        ...(q ? { title: { contains: q, mode: "insensitive" as const } } : {}),
+        ...(status === "published" ? { isPublished: true } : status === "draft" ? { isPublished: false } : {}),
+    }
+    const fieldSort = { price: { price: dir }, discount: { discount: dir }, priority: { priority: dir } }[sort as "price" | "discount" | "priority"]
+    const orderBy = sort === "sales"
+        ? [{ orderItems: { _count: dir } }, { createdAt: "desc" as const }]
+        : fieldSort
+            ? [fieldSort, { createdAt: "desc" as const }]
+            : [{ createdAt: dir }]
     const [total, books] = await Promise.all([
-        prisma.book.count(),
+        prisma.book.count({ where }),
         prisma.book.findMany({
-            orderBy: { createdAt: "desc" },
+            where,
+            orderBy,
             skip: (page - 1) * PAGE_SIZE,
             take: PAGE_SIZE,
             include: {

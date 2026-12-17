@@ -191,7 +191,7 @@ export default function BookForm({
                     />
                 </Field>
 
-                <div className="grid sm:grid-cols-3 gap-3">
+                <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
                     <Field label="قیمت (تومان)">
                         <input
                             type="number" min={0} dir="ltr" className={inputClass}
@@ -213,7 +213,17 @@ export default function BookForm({
                             onChange={(e) => set("period", Number(e.target.value))}
                         />
                     </Field>
+                    <Field label="اولویت نمایش">
+                        <input
+                            type="number" min={0} max={9999} dir="ltr" className={inputClass}
+                            value={form.priority ?? 0}
+                            onChange={(e) => set("priority", Math.max(0, Number(e.target.value)))}
+                        />
+                    </Field>
                 </div>
+                <p className="text-xs text-foreground-2">
+                    کتاب‌های با اولویت بالاتر در صفحهٔ اصلی نمایش داده می‌شوند. عدد بزرگ‌تر = اولویت بیشتر؛ ۰ یعنی بدون اولویت.
+                </p>
 
                 <label className="flex items-center gap-2 text-sm cursor-pointer w-fit">
                     <input

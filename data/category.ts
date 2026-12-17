@@ -3,9 +3,7 @@ import "server-only"
 import { prisma } from "@/lib/prisma"
 import { parsePage } from "@/lib/format"
 import type { Prisma } from "@/generated/prisma/client"
-import { FREE_CATEGORY_ID } from "@/lib/categories"
 
-export { FREE_CATEGORY_ID }
 export const LIBRARY_PAGE_SIZE = 8
 
 const publishedBookSelect = {
@@ -20,33 +18,52 @@ const publishedBookSelect = {
     period: true,
 } as const
 
-// A book belongs to the Free category when it is assigned to it or its final price is zero.
-const freeBookWhere: Prisma.BookWhereInput = {
-    OR: [
-        { categories: { some: { id: FREE_CATEGORY_ID } } },
-        { price: 0 },
-        { discount: { gte: 100 } },
-    ],
-}
-
 export async function getCategories() {
-    const [categories, freeCount] = await Promise.all([
-        prisma.category.findMany({
-            orderBy: { createdAt: "asc" },
-            select: {
-                id: true,
-                name: true,
-                _count: { select: { books: { where: { isPublished: true } } } },
-            },
-        }),
-        prisma.book.count({ where: { isPublished: true, ...freeBookWhere } }),
-    ])
+    const categories = await prisma.category.findMany({
+        orderBy: { createdAt: "asc" },
+        select: {
+            id: true,
+            name: true,
+            _count: { select: { books: { where: { isPublished: true } } } },
+        },
+    })
 
     return categories.map((c) => ({
         id: c.id,
         name: c.name,
-        count: c.id === FREE_CATEGORY_ID ? freeCount : c._count.books,
+        count: c._count.books,
     }))
+}
+
+export async function getCategoryById(categoryId: string) {
+    return prisma.category.findUnique({
+        where: { id: categoryId },
+        select: { id: true, name: true },
+    })
+}
+
+export async function getCategoryBooks(categoryId: string, q = "") {
+    const where: Prisma.BookWhereInput = {
+        isPublished: true,
+        AND: [
+            { categories: { some: { id: categoryId } } },
+            ...(q
+                ? [{
+                    OR: [
+                        { title: { contains: q, mode: "insensitive" as const } },
+                        { author: { contains: q, mode: "insensitive" as const } },
+                        { narrator: { contains: q, mode: "insensitive" as const } },
+                    ],
+                }]
+                : []),
+        ],
+    }
+
+    return prisma.book.findMany({
+        where,
+        select: publishedBookSelect,
+        orderBy: { period: "asc" },
+    })
 }
 
 export async function getCategoriesForAdmin() {
@@ -59,6 +76,27 @@ export async function getCategoriesForAdmin() {
             _count: { select: { books: true } },
         },
     })
+}
+
+export async function getCategorySections(limit = 10) {
+    const categories = await getCategories()
+    const sections = await Promise.all(
+        categories.map(async (category) => {
+            const where: Prisma.BookWhereInput = {
+                isPublished: true,
+                categories: { some: { id: category.id } },
+            }
+            const books = await prisma.book.findMany({
+                where,
+                select: publishedBookSelect,
+                orderBy: { period: "asc" },
+                take: limit,
+            })
+            return { ...category, books }
+        })
+    )
+
+    return sections.filter((section) => section.books.length > 0)
 }
 
 export function parseLibraryQuery(sp: { q?: string; category?: string; page?: string }) {
@@ -88,11 +126,7 @@ export async function getLibraryBooks({
     }
 
     if (category) {
-        where.AND = [
-            category === FREE_CATEGORY_ID
-                ? freeBookWhere
-                : { categories: { some: { id: category } } },
-        ]
+        where.AND = [{ categories: { some: { id: category } } }]
     }
 
     const [total, books] = await Promise.all([

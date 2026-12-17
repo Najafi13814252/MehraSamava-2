@@ -18,6 +18,7 @@ export const bookSchema = z.object({
     price: z.number().int().min(0).max(214748364),            // تومان
     discount: z.number().int().min(0).max(100),
     period: z.number().int().min(1),
+    priority: z.number().int().min(0).max(9999).optional(),
     isPublished: z.boolean(),
     imageUrl: z.string().regex(/^\/api\/files\/images\/[\w-]+\.(jpg|png|webp)$/, "جلد کتاب آپلود نشده است"),
     imageKey: z.string().regex(/^images\/[\w-]+\.(jpg|png|webp)$/),

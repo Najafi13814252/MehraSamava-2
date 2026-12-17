@@ -56,7 +56,7 @@ export default async function PaymentsTable({
                         ),
                     },
                     { header: "RefId", cell: (p) => (p.refId != null ? <span dir="ltr">{String(p.refId)}</span> : "—") },
-                    { header: "کارت", cell: (p) => (p.cardPan ? <span dir="ltr">{p.cardPan}</span> : "—") },
+                    { header: "درگاه", cell: (p) => (p.provider === "MEHRA" ? "مهرا" : "شتاب") },
                     {
                         header: "",
                         cell: (p) =>

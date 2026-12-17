@@ -2,10 +2,8 @@ import { Suspense } from "react"
 import Link from "next/link"
 import { requireAdmin } from "@/lib/auth/admin"
 import { getCategoriesForAdmin } from "@/data/category"
-import { FREE_CATEGORY_ID } from "@/lib/categories"
 import PageHeader from "../../_components/page-header"
 import DataTable from "../../_components/data-table"
-import Badge from "../../_components/badge"
 import EmptyState from "@/components/feedback/empty-state"
 import { Button } from "@/components/ui/button"
 import { fa, formatDateTime } from "@/lib/format"
@@ -42,12 +40,7 @@ async function CategoryHandler() {
                     columns={[
                         {
                             header: "نام دسته‌بندی",
-                            cell: (c) => (
-                                <div className="flex items-center gap-2">
-                                    <span className="font-medium">{c.name}</span>
-                                    {c.id === FREE_CATEGORY_ID && <Badge tone="success">پیش‌فرض</Badge>}
-                                </div>
-                            ),
+                            cell: (c) => <span className="font-medium">{c.name}</span>,
                         },
                         {
                             header: "کتاب‌ها",
@@ -65,7 +58,7 @@ async function CategoryHandler() {
                                     <Link href={`/library?category=${c.id}`}>
                                         <Button variant="user">کتاب‌های این دسته</Button>
                                     </Link>
-                                    {c.id !== FREE_CATEGORY_ID && <CategoryActions id={c.id} name={c.name} />}
+                                    <CategoryActions id={c.id} name={c.name} />
                                 </div>
                             ),
                         },
@@ -75,7 +68,6 @@ async function CategoryHandler() {
 
             <p className="text-xs leading-6 text-foreground-2">
                 برای وصل کردن کتاب به دسته‌بندی، کتاب را در بخش «کتاب‌ها» ویرایش کنید و دسته‌بندی‌های موردنظر را انتخاب کنید.
-                کتاب‌هایی که قیمت نهایی‌شان صفر است به‌صورت خودکار در دسته‌بندی «Free» دیده می‌شوند.
             </p>
         </div>
     )

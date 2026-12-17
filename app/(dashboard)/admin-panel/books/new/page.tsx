@@ -14,7 +14,7 @@ export default async function NewBookPage() {
                 initial={{
                     title: "", description: "", author: "", narrator: "",
                     publisher: "", audioPublishing: "سماوا",
-                    price: 0, discount: 0, period: 1, isPublished: false,
+                    price: 0, discount: 0, period: 1, priority: 0, isPublished: false,
                     imageUrl: "", imageKey: "", chapters: [], categoryIds: [],
                 }}
             />
