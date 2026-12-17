@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useTransition } from "react"
+import { useCallback, useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import type { ContestFormValues } from "@/schemas/contest"
@@ -33,8 +33,10 @@ export default function ContestForm({
     const [error, setError] = useState("")
     const [pending, start] = useTransition()
 
-    const set = <K extends keyof ContestFormValues>(k: K, v: ContestFormValues[K]) =>
-        setForm((f) => ({ ...f, [k]: v }))
+    const set = useCallback(<K extends keyof ContestFormValues>(k: K, v: ContestFormValues[K]) =>
+        setForm((f) => ({ ...f, [k]: v })), [])
+    const setStartsAt = useCallback((v: string) => set("startsAt", v), [set])
+    const setEndsAt = useCallback((v: string) => set("endsAt", v), [set])
 
     // ── جایزه‌ها
     const addPrize = () => set("prizes", [...form.prizes, { title: "", quantity: 1 }])
@@ -84,10 +86,10 @@ export default function ContestForm({
                         <input className={inputClass} value={form.title} onChange={(e) => set("title", e.target.value)} />
                     </Field>
                     <Field label="شروع">
-                        <JalaliDateTimePicker value={form.startsAt} onChange={(v) => set("startsAt", v)} />
+                        <JalaliDateTimePicker value={form.startsAt} onChange={setStartsAt} />
                     </Field>
                     <Field label="پایان">
-                        <JalaliDateTimePicker value={form.endsAt} onChange={(v) => set("endsAt", v)} />
+                        <JalaliDateTimePicker value={form.endsAt} onChange={setEndsAt} />
                     </Field>
                     <Field label="حداقل پاسخ صحیح برای ورود به قرعه‌کشی">
                         <input type="number" min={0} dir="ltr" className={inputClass} value={form.minScore} onChange={(e) => set("minScore", Number(e.target.value))} />
