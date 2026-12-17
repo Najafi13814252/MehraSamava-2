@@ -19,7 +19,7 @@ beforeEach(() => {
   vi.mocked(getCurrentUser).mockReset().mockResolvedValue(user as never)
   db.payment.findUnique.mockResolvedValue({ ...payment, provider: 'MEHRA' })
   db.payment.updateMany.mockResolvedValue({ count: 1 })
-  vi.mocked(verifyMehraPayment).mockReset().mockResolvedValue({ success: true, amount: 100000, refId: 123, cardPan: undefined, message: 'ok', raw: {} })
+  vi.mocked(verifyMehraPayment).mockReset().mockResolvedValue({ success: true, amount: 100000, refId: 123, cardPan: undefined, code: 200, message: 'ok', raw: {} })
   vi.mocked(handleSepCallback).mockReset()
   vi.mocked(isMockMode).mockReset().mockReturnValue(false)
   vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -87,7 +87,7 @@ it('hides the mock gateway unless mock mode is enabled', async () => {
   expect(new URL(response.headers.get('location')!).searchParams.get('Status')).toBe('108')
 })
 it.each([{ amount: 1, refId: 123 }, { amount: 100000, refId: 999 }, { amount: undefined, refId: 123 }])('does not grant a Mehra order for mismatched/incomplete verification %j', async patch => {
-  vi.mocked(verifyMehraPayment).mockResolvedValue({ success: true, ...patch, cardPan: undefined, message: 'ok', raw: {} })
+  vi.mocked(verifyMehraPayment).mockResolvedValue({ success: true, ...patch, cardPan: undefined, code: 200, message: 'ok', raw: {} })
   expect(status(await GET(callback()))).toBe('pending')
   expect(db.order.update).not.toHaveBeenCalled()
   for (const [query] of db.payment.updateMany.mock.calls) {

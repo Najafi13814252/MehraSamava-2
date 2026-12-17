@@ -46,8 +46,8 @@ export async function reverifyPayment(paymentId: string) {
         return { ok: false as const, message: "استعلام درگاه انجام نشد؛ دوباره تلاش کنید." }
     }
 
-    const amountMismatch = v.amount !== undefined && v.amount !== payment.amount
-    const refMismatch = v.refId !== undefined && Number(v.refId) !== refId
+    const amountMismatch = v.amount !== payment.amount
+    const refMismatch = v.refId === undefined || Number(v.refId) !== refId
 
     if (!v.success || amountMismatch || refMismatch) {
         const reason = amountMismatch

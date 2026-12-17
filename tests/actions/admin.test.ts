@@ -181,15 +181,15 @@ describe('payment review', () => {
     expect((await reverifyPayment('payment-1')).ok).toBe(false)
     expect(verifyMehraPayment).not.toHaveBeenCalled()
   })
-  it.each([{ amount: 1, refId: 123 }, { amount: 100000, refId: 999 }])('rejects mismatched verification %j', async result => {
+  it.each([{ amount: 1, refId: 123 }, { amount: 100000, refId: 999 }, { amount: undefined, refId: 123 }, { amount: 100000, refId: undefined }])('rejects mismatched verification %j', async result => {
     db.payment.findUnique.mockResolvedValue({ ...payment, provider: 'MEHRA', refId: BigInt(123) })
-    vi.mocked(verifyMehraPayment).mockResolvedValue({ success: true, ...result, cardPan: undefined, message: 'mismatch', raw: {} })
+    vi.mocked(verifyMehraPayment).mockResolvedValue({ success: true, ...result, cardPan: undefined, code: 200, message: 'mismatch', raw: {} })
     expect((await reverifyPayment('payment-1')).ok).toBe(false)
     expect(db.order.update).not.toHaveBeenCalled()
   })
   it('marks verified payment paid and avoids a duplicate order update', async () => {
     db.payment.findUnique.mockResolvedValue({ ...payment, provider: 'MEHRA', refId: BigInt(123) })
-    vi.mocked(verifyMehraPayment).mockResolvedValue({ success: true, amount: 100000, refId: 123, cardPan: undefined, message: 'ok', raw: {} })
+    vi.mocked(verifyMehraPayment).mockResolvedValue({ success: true, amount: 100000, refId: 123, cardPan: undefined, code: 200, message: 'ok', raw: {} })
     db.payment.updateMany.mockResolvedValue({ count: 1 })
     expect((await reverifyPayment('payment-1')).ok).toBe(true)
     expect(db.order.update).toHaveBeenCalledTimes(1)

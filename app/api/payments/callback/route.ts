@@ -85,21 +85,7 @@ async function handleCallback(callback: CallbackInfo | null) {
 
     // A browser callback is not an authenticated cancellation from the bank.
     // Keep the payment recoverable until a server-to-server verification succeeds.
-    if (status === "108") {
-        await prisma.$transaction(async (tx) => {
-            const updated = await tx.payment.updateMany({
-                where: { id: payment.id, status: "PENDING" },
-                data: { status: "FAILED", gatewayCode: 108, gatewayMessage: "User canceled at gateway" },
-            });
-            if (updated.count === 1) {
-                await tx.order.updateMany({
-                    where: { id: payment.orderId, status: "PENDING" },
-                    data: { status: "CANCELLED" },
-                });
-            }
-        });
-        return resultRedirect("canceled", payment.orderId);
-    }
+    if (status === "108") return resultRedirect("pending", payment.orderId);
 
     // وضعیت ناشناخته از طرف درگاه
     if ((status && status !== "0") || refId <= 0) {
@@ -118,8 +104,8 @@ async function handleCallback(callback: CallbackInfo | null) {
         return resultRedirect("pending", payment.orderId);
     }
 
-    const amountMismatch = verification.amount !== undefined && verification.amount !== payment.amount;
-    const refMismatch = verification.refId !== undefined && Number(verification.refId) !== refId;
+    const amountMismatch = verification.amount !== payment.amount;
+    const refMismatch = verification.refId === undefined || Number(verification.refId) !== refId;
 
     if (!verification.success || amountMismatch || refMismatch) {
         await markUnknown(payment.id, "Gateway verification was rejected or did not match the payment");
