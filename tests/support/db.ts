@@ -13,7 +13,8 @@ export const db = {
   user: model(), session: model(), otp: model(), book: model(), chapter: model(), category: model(),
   cartItem: model(), order: model(), orderItem: model(), payment: model(),
   banner: model(), contest: model(), contestEntry: model(), question: model(),
-  prize: model(), winner: model(), $transaction: vi.fn(), $queryRaw: vi.fn(),
+  prize: model(), winner: model(), howItWorksStep: model(),
+  faq: model(), $transaction: vi.fn(), $queryRaw: vi.fn(),
 }
 
 export function resetDb() {

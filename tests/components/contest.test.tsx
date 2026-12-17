@@ -69,3 +69,26 @@ it('shows guidance instead of an unusable quiz when no questions are published',
  expect(screen.queryByRole('button',{name:'ارسال پاسخ‌ها'})).not.toBeInTheDocument()
  expect(fetch).not.toHaveBeenCalled()
 })
+it('lets a newcomer switch between voice and quiz tabs before choosing a mode', async () => {
+  render(<ContestTabs contestId="contest-1" questions={questions} entryMode={null} voiceStatus={null} />)
+  const voice = screen.getByRole('button', { name: 'ارسال صوت' })
+  const quiz = screen.getByRole('button', { name: 'پاسخ به سؤالات' })
+  expect(voice).toBeEnabled()
+  expect(quiz).toBeEnabled()
+  expect(screen.queryByText(/شما قبلاً روش شرکت/)).not.toBeInTheDocument()
+  expect(screen.getByLabelText('انتخاب فایل صوتی')).toBeInTheDocument()
+  await userEvent.click(quiz)
+  expect(screen.getByText(/پرسش اول/)).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'ارسال پاسخ‌ها' })).toBeInTheDocument()
+  await userEvent.click(voice)
+  expect(screen.getByLabelText('انتخاب فایل صوتی')).toBeInTheDocument()
+})
+it('shows rejected and pending voice review messages', () => {
+  const { rerender } = render(
+    <ContestTabs contestId="contest-1" questions={questions} entryMode="audio" voiceStatus="REJECTED" />,
+  )
+  expect(screen.getByText('فایل صوتی شما رد شده است.')).toBeInTheDocument()
+  expect(screen.getByText(/شما قبلاً روش شرکت/)).toBeInTheDocument()
+  rerender(<ContestTabs contestId="contest-1" questions={questions} entryMode="audio" voiceStatus={null} />)
+  expect(screen.getByText('فایل صوتی شما در انتظار بررسی ادمین است.')).toBeInTheDocument()
+})

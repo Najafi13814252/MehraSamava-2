@@ -55,3 +55,31 @@ it.each(['mehra', 'online'])('requires a method and submits %s with no client su
   expect(await screen.findByRole('alert')).toHaveTextContent('درگاه در دسترس نیست')
   expect(confirm).toBeEnabled()
 })
+it('disables controls while creating a payment then redirects to the gateway', async () => {
+  let resolveFetch!: (value: Response) => void
+  vi.mocked(fetch).mockReturnValueOnce(new Promise<Response>((r) => { resolveFetch = r }))
+  const assign = vi.fn()
+  const original = window.location
+  const user = userEvent.setup()
+  render(<CheckoutForm />)
+  await user.click(screen.getByRole('radio', { name: /پرداخت آنلاین/ }))
+  await user.click(screen.getByRole('button', { name: 'پرداخت و دریافت کتاب' }))
+  expect(await screen.findByRole('button', { name: 'در حال انتقال...' })).toBeDisabled()
+  expect(screen.getByRole('radio', { name: /پرداخت آنلاین/ })).toBeDisabled()
+  Object.defineProperty(window, 'location', { value: { assign }, writable: true, configurable: true })
+  try {
+    resolveFetch(Response.json({ paymentUrl: 'https://gateway.test/pay/123' }))
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('https://gateway.test/pay/123'))
+  } finally {
+    Object.defineProperty(window, 'location', { value: original, writable: true, configurable: true })
+  }
+})
+it('shows the fallback message when the payment response has no details', async () => {
+  vi.mocked(fetch).mockResolvedValueOnce(new Response('<html>error</html>', { status: 500 }))
+  const user = userEvent.setup()
+  render(<CheckoutForm />)
+  await user.click(screen.getByRole('radio', { name: /پرداخت با مهراکارت/ }))
+  await user.click(screen.getByRole('button', { name: 'پرداخت و دریافت کتاب' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('خطا در ایجاد پرداخت')
+  expect(screen.getByRole('button', { name: 'پرداخت و دریافت کتاب' })).toBeEnabled()
+})
