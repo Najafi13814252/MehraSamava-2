@@ -113,7 +113,6 @@ export function getMehraPaymentUrl(authority: string) {
 }
 
 // 4) تأیید تراکنش — اگر شبکه قطع شود throw می‌کند (نتیجه نامعلوم)
-
 export async function verifyMehraPayment({
     authority,
     refId,
