@@ -19,7 +19,7 @@ beforeEach(() => {
   vi.mocked(getCurrentUser).mockReset().mockResolvedValue(user as never)
   db.payment.findUnique.mockResolvedValue({ ...payment, provider: 'MEHRA' })
   db.payment.updateMany.mockResolvedValue({ count: 1 })
-  vi.mocked(verifyMehraPayment).mockReset().mockResolvedValue({ success: true, amount: 100000, refId: 123, cardPan: undefined, code: 200, message: 'ok', raw: {} })
+  vi.mocked(verifyMehraPayment).mockReset().mockResolvedValue({ success: true, code: 0, message: 'ok', raw: {} })
   vi.mocked(handleSepCallback).mockReset()
   vi.mocked(isMockMode).mockReset().mockReturnValue(false)
   vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -30,18 +30,42 @@ it('rejects missing parameters, wrong merchant and wrong order', async () => {
 })
 it('marks a valid callback paid exactly once', async () => {
   expect(status(await GET(callback()))).toBe('success')
+  expect(verifyMehraPayment).toHaveBeenCalledWith({ authority: 'token-1', refId: 123, expectedAmount: payment.amount })
   expect(db.payment.update).not.toHaveBeenCalled()
-  expect(db.payment.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: 'PAID', refId: BigInt(123) }) }))
+  expect(db.payment.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: 'PAID', refId: BigInt(123), candidateRef: null, gatewayCode: 100, gatewayMessage: 'Verified' }) }))
   expect(db.order.update).toHaveBeenCalledWith({ where: { id: payment.orderId }, data: { status: 'PAID', paidAt: expect.any(Date) } })
   db.payment.findUnique.mockResolvedValue({ ...payment, provider: 'MEHRA', status: 'PAID' })
   expect(status(await GET(callback()))).toBe('success')
   expect(verifyMehraPayment).toHaveBeenCalledTimes(1)
   expect(db.order.update).toHaveBeenCalledTimes(1)
 })
-it('never cancels a payment based on an unsigned browser callback', async () => {
-  expect(status(await GET(callback({ Status: '108', RefId: '0' })))).toBe('pending')
-  expect(db.payment.updateMany).not.toHaveBeenCalled()
+it('marks a payment failed and cancels its order when the user cancels at the gateway', async () => {
+  expect(status(await GET(callback({ Status: '108', RefId: '0' })))).toBe('failed')
+  expect(db.payment.updateMany).toHaveBeenCalledWith({
+    where: { id: payment.id, status: { in: ['PENDING', 'UNKNOWN', 'FAILED'] } },
+    data: { status: 'FAILED', gatewayMessage: 'User cancelled payment at Mehra gateway', gatewayCode: null },
+  })
+  expect(db.order.updateMany).toHaveBeenCalledWith({
+    where: { id: payment.orderId, status: { not: 'PAID' } },
+    data: { status: 'CANCELLED' },
+  })
+  expect(verifyMehraPayment).not.toHaveBeenCalled()
+  db.order.updateMany.mockClear()
+  db.payment.updateMany.mockResolvedValue({ count: 0 })
+  expect(status(await GET(callback({ Status: '108' })))).toBe('failed')
   expect(db.order.updateMany).not.toHaveBeenCalled()
+})
+it('keeps unknown gateway statuses and invalid refs pending', async () => {
+  expect(status(await GET(callback({ Status: '5' })))).toBe('pending')
+  expect(status(await GET(callback({ RefId: '0' })))).toBe('pending')
+  expect(status(await GET(callback({ RefId: 'abc' })))).toBe('pending')
+  expect(verifyMehraPayment).not.toHaveBeenCalled()
+  expect(db.payment.updateMany).not.toHaveBeenCalled()
+})
+it('does not update the order when another callback already paid the payment', async () => {
+  db.payment.updateMany.mockResolvedValue({ count: 0 })
+  expect(status(await GET(callback()))).toBe('success')
+  expect(db.order.update).not.toHaveBeenCalled()
 })
 it('allows correction of unconfirmed references and leaves network failures pending for retry', async () => {
   db.payment.findUnique.mockResolvedValueOnce({ ...payment, provider: 'MEHRA', refId: BigInt(999) })
@@ -86,14 +110,48 @@ it('hides the mock gateway unless mock mode is enabled', async () => {
   expect(response.status).toBe(303)
   expect(new URL(response.headers.get('location')!).searchParams.get('Status')).toBe('108')
 })
-it.each([{ amount: 1, refId: 123 }, { amount: 100000, refId: 999 }, { amount: undefined, refId: 123 }])('does not grant a Mehra order for mismatched/incomplete verification %j', async patch => {
-  vi.mocked(verifyMehraPayment).mockResolvedValue({ success: true, ...patch, cardPan: undefined, code: 200, message: 'ok', raw: {} })
+it('keeps a payment pending when Mehra verification is rejected', async () => {
+  vi.mocked(verifyMehraPayment).mockResolvedValue({ success: false, code: 17, message: 'declined', raw: { code: 17, message: 'declined' } })
   expect(status(await GET(callback()))).toBe('pending')
   expect(db.order.update).not.toHaveBeenCalled()
+  expect(db.payment.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+    data: { status: 'UNKNOWN', gatewayMessage: 'declined' },
+  }))
+  expect(db.payment.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+    data: { candidateRef: '123', gatewayCode: 17 },
+  }))
   for (const [query] of db.payment.updateMany.mock.calls) {
     expect(query.data).not.toHaveProperty('refId')
     expect(query.data.status).not.toBe('PAID')
   }
+})
+it('uses a generic message when verification fails without one', async () => {
+  vi.mocked(verifyMehraPayment).mockResolvedValue({ success: false, code: undefined, message: undefined, raw: null })
+  expect(status(await GET(callback()))).toBe('pending')
+  expect(db.order.update).not.toHaveBeenCalled()
+  expect(db.payment.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+    data: { status: 'UNKNOWN', gatewayMessage: 'Mehra verification failed' },
+  }))
+  expect(db.payment.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+    data: { candidateRef: '123', gatewayCode: null },
+  }))
+})
+it('rejects unknown payments, wrong providers and oversized callback fields', async () => {
+  db.payment.findUnique.mockResolvedValueOnce(null)
+  expect(status(await GET(callback()))).toBe('failed')
+  db.payment.findUnique.mockResolvedValueOnce(payment)
+  expect(status(await GET(callback()))).toBe('failed')
+  expect(status(await GET(callback({ Authority: 'a'.repeat(513) })))).toBe('failed')
+  expect(status(await GET(callback({ MerchantId: 'm'.repeat(201) })))).toBe('failed')
+  expect(status(await GET(callback({ OrderId: 'o'.repeat(129) })))).toBe('failed')
+  expect(verifyMehraPayment).not.toHaveBeenCalled()
+  expect(db.payment.updateMany).not.toHaveBeenCalled()
+  expect(db.order.update).not.toHaveBeenCalled()
+})
+it('rejects oversized callback URLs with 414', async () => {
+  const response = await GET(new NextRequest(`http://localhost/callback?x=${'a'.repeat(8200)}`))
+  expect(response.status).toBe(414)
+  expect(verifyMehraPayment).not.toHaveBeenCalled()
 })
 it('rejects Mehra callbacks for payments belonging to SEP', async () => {
   db.payment.findUnique.mockResolvedValue(payment)
@@ -117,6 +175,21 @@ it('does not disclose a gateway token to another user or an anonymous visitor', 
 it('rejects oversized callback bodies before parsing and permits cross-site bank forms', async () => {
   const response = await POST(new NextRequest('http://localhost/callback', { method: 'POST', body: new URLSearchParams({ payload: 'x'.repeat(17000) }) }))
   expect(response.status).toBe(413)
+})
+it('rejects malformed Mehra POST payloads and accepts a valid payload', async () => {
+  const post = (body: URLSearchParams) => new NextRequest('http://localhost/callback', { method: 'POST', body })
+  expect((await POST(new NextRequest('http://localhost/callback', { method: 'POST', headers: { 'content-type': 'text/plain' }, body: 'x' }))).status).toBe(415)
+  expect(status(await POST(post(new URLSearchParams())))).toBe('failed')
+  expect(status(await POST(post(new URLSearchParams({ payload: 'null' }))))).toBe('failed')
+  expect(status(await POST(post(new URLSearchParams({ payload: '[]' }))))).toBe('failed')
+  expect(status(await POST(post(new URLSearchParams({ payload: '{' }))))).toBe('pending')
+  expect(status(await POST(post(new URLSearchParams({ payload: JSON.stringify({ Data: { Authority: 'token-1' } }) }))))).toBe('failed')
+  expect(status(await POST(post(new URLSearchParams({ payload: JSON.stringify({ Data: { Authority: 'a'.repeat(513), MerchantId: 'test-merchant' } }) }))))).toBe('failed')
+  expect(status(await POST(post(new URLSearchParams({ Token: 't'.repeat(513) }))))).toBe('failed')
+  expect(verifyMehraPayment).not.toHaveBeenCalled()
+  const valid = new URLSearchParams({ payload: JSON.stringify({ Data: { Authority: 'token-1', MerchantId: 'test-merchant', RefId: '123', OrderId: 'order-1' }, ReturnMessage: { Status: '0' } }) })
+  expect(status(await POST(post(valid)))).toBe('success')
+  expect(verifyMehraPayment).toHaveBeenCalledWith({ authority: 'token-1', refId: 123, expectedAmount: payment.amount })
 })
 
 it('limits callback replays before contacting either payment gateway', async () => {

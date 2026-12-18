@@ -23,11 +23,34 @@ it('rejects gateway errors and malformed responses', async () => {
   vi.mocked(fetch).mockResolvedValueOnce(new Response('not json'))
   await expect(createMehraPayment(input)).rejects.toThrow()
 })
-it('verifies Mehra success and rejects reported errors', async () => {
-  respond({ data: { code: 100, amount: 100000, refId: 123 } })
-  expect(await verifyMehraPayment({ authority: 'auth', refId: 123 })).toMatchObject({ success: true, amount: 100000, refId: 123 })
+it('verifies Mehra success, propagates response fields and rejects reported errors', async () => {
+  const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+  respond({ code: 0, message: 'ok', amount: 100000, refId: 123 })
+  expect(await verifyMehraPayment({ authority: 'auth', refId: 123 })).toEqual({
+    success: true,
+    code: 0,
+    message: 'ok',
+    raw: { code: 0, message: 'ok', amount: 100000, refId: 123 },
+  })
+  expect(vi.mocked(fetch).mock.calls[0][0]).toBe('https://ipg.mehracard.ir/api/Verify/request')
+  expect(JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body))).toEqual({ MerchantId: 'test-merchant', Authority: 'auth', RefId: 123 })
+  respond({ code: 0, errors: [] })
+  expect((await verifyMehraPayment({ authority: 'auth', refId: 123 })).success).toBe(true)
   respond({ code: 0, errors: ['denied'] })
   expect((await verifyMehraPayment({ authority: 'auth', refId: 123 })).success).toBe(false)
+  respond({ code: 5, message: 'rejected' })
+  expect(await verifyMehraPayment({ authority: 'auth', refId: 123 })).toMatchObject({ success: false, code: 5, message: 'rejected' })
+  respond({ code: 0 }, 500)
+  expect((await verifyMehraPayment({ authority: 'auth', refId: 123 })).success).toBe(false)
+  vi.mocked(fetch).mockResolvedValueOnce(new Response('not json'))
+  expect(await verifyMehraPayment({ authority: 'auth', refId: 123 })).toEqual({ success: false, code: undefined, message: undefined, raw: null })
+  expect(errorSpy).toHaveBeenCalled()
+})
+it('verifies Mehra payments in mock mode without network access', async () => {
+  vi.stubEnv('MEHRA_MODE', 'mock')
+  vi.stubEnv('NODE_ENV', 'test')
+  expect(await verifyMehraPayment({ authority: 'auth', refId: 123, expectedAmount: 100000 })).toEqual({ success: true, code: 0, message: 'mock', raw: null })
+  expect(fetch).not.toHaveBeenCalled()
 })
 it('disables mock payments in production and encodes redirect values', () => {
   vi.stubEnv('MEHRA_MODE', 'mock'); vi.stubEnv('NODE_ENV', 'production')
