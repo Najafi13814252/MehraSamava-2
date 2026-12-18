@@ -54,6 +54,54 @@ export async function handleSepCallback(data: SepCallbackData) {
         };
     }
 
+
+    const normalizedState = (data.State ?? "").toLowerCase();
+    const normalizedStatus = (data.Status ?? "").toLowerCase();
+
+    const userCancelled =
+        normalizedState === "canceledbyuser" ||
+        normalizedState === "cancelledbyuser" ||
+        normalizedStatus === "1";
+
+    const definitivelyFailed =
+        normalizedState === "failed" ||
+        normalizedStatus === "3";
+
+    if (userCancelled || definitivelyFailed) {
+        await prisma.$transaction(async (tx) => {
+            const updated = await tx.payment.updateMany({
+                where: {
+                    id: payment.id,
+                    status: { in: ["PENDING", "UNKNOWN", "FAILED"] },
+                },
+                data: {
+                    status: "FAILED",
+                    gatewayMessage: userCancelled
+                        ? "User cancelled payment at SEP gateway"
+                        : "SEP payment failed",
+                },
+            });
+
+            if (updated.count === 1) {
+                await tx.order.updateMany({
+                    where: {
+                        id: payment.orderId,
+                        status: { not: "PAID" },
+                    },
+                    data: {
+                        status: "CANCELLED",
+                    },
+                });
+            }
+        });
+
+        return {
+            status: "failed" as const,
+            orderId: payment.orderId,
+        };
+    }
+
+
     // در مستند نسخه 3.6 وضعیت موفق:
     // State = OK و Status = 2
     if (data.State !== "OK" || data.Status !== "2") {
