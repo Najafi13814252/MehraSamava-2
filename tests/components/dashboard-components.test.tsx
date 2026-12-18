@@ -116,6 +116,7 @@ describe('PaymentStatusBadge', () => {
       { value: 'PAID', label: 'موفق' },
       { value: 'PENDING', label: 'در انتظار' },
       { value: 'FAILED', label: 'ناموفق' },
+      { value: 'CANCELLED', label: 'لغوشده' },
       { value: 'UNKNOWN', label: 'نامشخص' },
     ])
   })

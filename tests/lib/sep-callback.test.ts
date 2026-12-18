@@ -37,7 +37,7 @@ it('can recover unconfirmed changed references and legacy failures after real ve
 it('atomically marks both payment and order paid after verifying the stored rial amount', async () => {
   expect((await handleSepCallback(callback)).status).toBe('success')
   expect(verifySepPayment).toHaveBeenCalledWith({ refNum: 'ref-1', expectedAmount: payment.amount })
-  expect(db.payment.updateMany).toHaveBeenCalledWith(expect.objectContaining({ where: { id: payment.id, status: { in: ['PENDING', 'UNKNOWN', 'FAILED'] } }, data: expect.objectContaining({ status: 'PAID' }) }))
+  expect(db.payment.updateMany).toHaveBeenCalledWith(expect.objectContaining({ where: { id: payment.id, status: { in: ['PENDING', 'UNKNOWN', 'FAILED', 'CANCELLED'] } }, data: expect.objectContaining({ status: 'PAID' }) }))
   expect(db.order.updateMany).toHaveBeenCalledWith(expect.objectContaining({ where: { id: payment.orderId }, data: expect.objectContaining({ status: 'PAID' }) }))
 })
 it('does not update the order again if another callback already finished', async () => {

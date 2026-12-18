@@ -49,7 +49,7 @@ it('verifies Mehra success, propagates response fields and rejects reported erro
 it('verifies Mehra payments in mock mode without network access', async () => {
   vi.stubEnv('MEHRA_MODE', 'mock')
   vi.stubEnv('NODE_ENV', 'test')
-  expect(await verifyMehraPayment({ authority: 'auth', refId: 123, expectedAmount: 100000 })).toEqual({ success: true, code: 0, message: 'mock', raw: null })
+  expect(await verifyMehraPayment({ authority: 'auth', refId: 123, expectedAmount: 100000 })).toEqual({ success: true, amount: 100000, refId: 123, cardPan: undefined, code: 200, message: 'mock', raw: null })
   expect(fetch).not.toHaveBeenCalled()
 })
 it('disables mock payments in production and encodes redirect values', () => {
