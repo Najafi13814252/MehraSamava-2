@@ -47,6 +47,19 @@ interface PaymentRequestResponse {
     errors?: string[] | null;
 }
 
+interface VerifyResponse {
+    code?: number;
+    message?: string;
+    errors?: unknown[] | null;
+    data?: {
+        code?: number;
+        message?: string;
+        refId?: number;
+        amount?: number;
+        cardPan?: string;
+    } | null;
+}
+
 // 1) درخواست پرداخت — amount بر حسب «ریال»
 export async function createMehraPayment({
     amount,
@@ -116,6 +129,7 @@ export function getMehraPaymentUrl(authority: string) {
 export async function verifyMehraPayment({
     authority,
     refId,
+    expectedAmount,
 }: {
     authority: string;
     refId: number;
@@ -124,7 +138,10 @@ export async function verifyMehraPayment({
     if (isMockMode()) {
         return {
             success: true,
-            code: 0,
+            amount: expectedAmount,
+            refId,
+            cardPan: undefined,
+            code: 200,
             message: "mock",
             raw: null,
         };
@@ -142,19 +159,19 @@ export async function verifyMehraPayment({
         signal: AbortSignal.timeout(15000),
     });
 
-    const result = await readJson<{
-        code?: number;
-        message?: string;
-        errors?: unknown[] | null;
-    }>(response);
+    const result = await readJson<VerifyResponse>(response);
+
+    const data = result?.data;
 
     const noErrors =
         result?.errors == null ||
         (Array.isArray(result.errors) && result.errors.length === 0);
 
+    const code = data?.code ?? result?.code;
+
     const success =
         response.ok &&
-        result?.code === 0 &&
+        (code === 100 || code === 0 || code === 200) &&
         noErrors;
 
     if (!success) {
@@ -167,8 +184,11 @@ export async function verifyMehraPayment({
 
     return {
         success,
-        code: result?.code,
-        message: result?.message,
+        amount: data?.amount,
+        refId: data?.refId,
+        cardPan: data?.cardPan,
+        code,
+        message: data?.message ?? result?.message,
         raw: result,
     };
 }

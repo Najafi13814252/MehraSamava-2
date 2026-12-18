@@ -5,7 +5,7 @@ import { prisma } from "@/lib/prisma"
 import { requireAdmin } from "@/lib/auth/admin"
 
 export const PAGE_SIZE = 20
-const STATUSES = ["PENDING", "PAID", "FAILED", "UNKNOWN"] as const
+const STATUSES = ["PENDING", "PAID", "FAILED", "CANCELLED", "UNKNOWN"] as const
 type Status = (typeof STATUSES)[number]
 
 export function parseStatus(v: string | undefined): Status | undefined {

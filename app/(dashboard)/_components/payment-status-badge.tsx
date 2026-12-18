@@ -4,6 +4,7 @@ const map = {
     PAID: { tone: "success", label: "موفق" },
     PENDING: { tone: "neutral", label: "در انتظار" },
     FAILED: { tone: "danger", label: "ناموفق" },
+    CANCELLED: { tone: "neutral", label: "لغوشده" },
     UNKNOWN: { tone: "warning", label: "نامشخص" },
 } as const
 

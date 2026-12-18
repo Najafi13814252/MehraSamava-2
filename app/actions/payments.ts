@@ -1,4 +1,3 @@
-
 "use server"
 
 import { revalidatePath } from "next/cache"
@@ -10,31 +9,13 @@ import { handleSepCallback } from "@/lib/payment/sep-callback"
 export async function reverifyPayment(paymentId: string) {
     await requireAdmin()
 
-    const payment = await prisma.payment.findUnique({
-        where: { id: paymentId },
-    })
+    const payment = await prisma.payment.findUnique({ where: { id: paymentId } })
+    if (!payment) return { ok: false as const, message: "پرداخت یافت نشد." }
+    if (payment.status === "PAID") return { ok: true as const, message: "این پرداخت قبلاً تأیید شده است." }
 
-    if (!payment) {
-        return { ok: false as const, message: "پرداخت یافت نشد." }
-    }
-
-    if (payment.status === "PAID") {
-        return {
-            ok: true as const,
-            message: "این پرداخت قبلاً تأیید شده است.",
-        }
-    }
-
-    const reference =
-        payment.candidateRef ??
-        payment.gatewayRef ??
-        payment.refId?.toString()
-
+    const reference = payment.candidateRef ?? payment.gatewayRef ?? payment.refId?.toString()
     if (!payment.authority || !reference) {
-        return {
-            ok: false as const,
-            message: "شناسه مرجع ثبت نشده؛ وضعیت را در پنل درگاه بررسی کنید.",
-        }
+        return { ok: false as const, message: "شناسه مرجع ثبت نشده؛ وضعیت را در پنل درگاه بررسی کنید." }
     }
 
     if (payment.provider === "ONLINE") {
@@ -46,104 +27,72 @@ export async function reverifyPayment(paymentId: string) {
             State: "OK",
             Status: "2",
         })
-
         revalidatePath("/admin-panel/payments")
-
         return {
             ok: result.status === "success",
-            message:
-                result.status === "success"
-                    ? "پرداخت تأیید شد."
-                    : "پرداخت هنوز تأیید نشده است.",
+            message: result.status === "success" ? "پرداخت تأیید شد." : "پرداخت هنوز تأیید نشده است.",
         }
     }
 
     const refId = Number(reference)
-
     if (!Number.isSafeInteger(refId) || refId <= 0) {
-        return {
-            ok: false as const,
-            message: "شناسه مرجع معتبر نیست.",
-        }
+        return { ok: false as const, message: "شناسه مرجع معتبر نیست." }
     }
 
-    let verification
-
+    let v
     try {
-        verification = await verifyMehraPayment({
-            authority: payment.authority,
-            refId,
-        })
+        v = await verifyMehraPayment({ authority: payment.authority, refId, expectedAmount: payment.amount })
     } catch {
-        return {
-            ok: false as const,
-            message: "استعلام درگاه انجام نشد؛ دوباره تلاش کنید.",
-        }
+        return { ok: false as const, message: "استعلام درگاه انجام نشد؛ دوباره تلاش کنید." }
     }
 
-    if (!verification.success) {
-        const reason = JSON.stringify(
-            verification.raw?.errors?.length
-                ? verification.raw.errors
-                : verification.message ?? "Verification rejected"
-        )
+    const amountMismatch = v.amount !== undefined && v.amount !== payment.amount
+    const refMismatch = v.refId !== undefined && Number(v.refId) !== refId
+
+    if (!v.success || amountMismatch || refMismatch) {
+        const reason = amountMismatch
+            ? "Amount mismatch"
+            : refMismatch
+                ? "RefId mismatch"
+                : JSON.stringify(v.raw?.errors?.length ? v.raw.errors : v.message ?? "Verification rejected")
 
         await prisma.payment.updateMany({
-            where: {
-                id: payment.id,
-                status: { not: "PAID" },
-            },
+            where: { id: payment.id, status: { not: "PAID" } },
             data: {
                 status: "UNKNOWN",
-                gatewayCode: verification.code ?? null,
+                gatewayCode: v.code ?? null,
                 gatewayMessage: reason.slice(0, 2000),
             },
         })
-
         revalidatePath("/admin-panel/payments")
-
-        return {
-            ok: false as const,
-            message: "درگاه پرداخت را تأیید نکرد.",
-        }
+        return { ok: false as const, message: "درگاه پرداخت را تأیید نکرد." }
     }
 
-    // ثبت پرداخت موفق
+    // updateMany با شرط وضعیت، جلوی دوبار پردازش هم‌زمان را می‌گیرد
     await prisma.$transaction(async (tx) => {
         const paidAt = new Date()
 
         const updated = await tx.payment.updateMany({
-            where: {
-                id: payment.id,
-                status: { not: "PAID" },
-            },
+            where: { id: payment.id, status: { not: "PAID" } },
             data: {
                 status: "PAID",
                 refId: BigInt(refId),
                 candidateRef: null,
-                cardPan: payment.cardPan,
-                gatewayCode: verification.code ?? 200,
+                cardPan: v.cardPan ?? payment.cardPan,
+                gatewayCode: v.code ?? 200,
                 gatewayMessage: "Verified (admin)",
                 paidAt,
             },
         })
-
         if (updated.count === 0) return
 
         await tx.order.update({
             where: { id: payment.orderId },
-            data: {
-                status: "PAID",
-                paidAt,
-            },
+            data: { status: "PAID", paidAt },
         })
     })
 
     revalidatePath("/admin-panel/payments")
     revalidatePath("/admin-panel")
-
-    return {
-        ok: true as const,
-        message: "پرداخت تأیید شد.",
-    }
+    return { ok: true as const, message: "پرداخت تأیید شد." }
 }

@@ -10,6 +10,7 @@ const paymentStatusLabels = {
     PENDING: "در انتظار پرداخت",
     PAID: "پرداخت موفق",
     FAILED: "پرداخت ناموفق",
+    CANCELLED: "پرداخت لغوشده",
     UNKNOWN: "وضعیت نامشخص",
 } as const;
 
@@ -106,9 +107,11 @@ export default async function UserPayments() {
 
                                 <span
                                     className={`shrink-0 text-xs ${payment.status === "PAID"
-                                            ? "text-green-600"
-                                            : payment.status === "FAILED"
-                                                ? "text-red-500"
+                                        ? "text-green-600"
+                                        : payment.status === "FAILED"
+                                            ? "text-red-500"
+                                            : payment.status === "CANCELLED"
+                                                ? "text-gray-500"
                                                 : "text-gray-500"
                                         }`}
                                 >

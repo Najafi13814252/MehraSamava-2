@@ -54,47 +54,6 @@ function parseGet(request: NextRequest): CallbackInfo | null {
     };
 }
 
-async function markUnknown(paymentId: string, message: string) {
-    await prisma.payment.updateMany({
-        where: { id: paymentId, status: { in: ["PENDING", "UNKNOWN", "FAILED"] } },
-        data: { status: "UNKNOWN", gatewayMessage: message.slice(0, 2000) },
-    });
-}
-
-
-async function markPaymentFailed(
-    paymentId: string,
-    orderId: string,
-    message: string
-) {
-    await prisma.$transaction(async (tx) => {
-        const updated = await tx.payment.updateMany({
-            where: {
-                id: paymentId,
-                status: { in: ["PENDING", "UNKNOWN", "FAILED"] },
-            },
-            data: {
-                status: "FAILED",
-                gatewayMessage: message.slice(0, 2000),
-                gatewayCode: null,
-            },
-        });
-
-        if (updated.count === 1) {
-            await tx.order.updateMany({
-                where: {
-                    id: orderId,
-                    status: { not: "PAID" },
-                },
-                data: {
-                    status: "CANCELLED",
-                },
-            });
-        }
-    });
-}
-
-
 async function handleCallback(callback: CallbackInfo | null) {
     if (!callback || callback.authority.length > 512 || callback.merchantId.length > 200 || (callback.orderId?.length ?? 0) > 128) return resultRedirect("failed");
 
@@ -119,17 +78,21 @@ async function handleCallback(callback: CallbackInfo | null) {
 
     // A browser callback is not an authenticated cancellation from the bank.
     // Keep the payment recoverable until a server-to-server verification succeeds.
-
     if (status === "108") {
-        await markPaymentFailed(
-            payment.id,
-            payment.orderId,
-            "User cancelled payment at Mehra gateway"
-        );
-
-        return resultRedirect("failed", payment.orderId);
+        await prisma.$transaction(async (tx) => {
+            const updated = await tx.payment.updateMany({
+                where: { id: payment.id, status: "PENDING" },
+                data: { status: "CANCELLED", gatewayCode: 108, gatewayMessage: "User canceled at gateway" },
+            });
+            if (updated.count === 1) {
+                await tx.order.updateMany({
+                    where: { id: payment.orderId, status: "PENDING" },
+                    data: { status: "CANCELLED" },
+                });
+            }
+        });
+        return resultRedirect("canceled", payment.orderId);
     }
-
 
     // وضعیت ناشناخته از طرف درگاه
     if ((status && status !== "0") || refId <= 0) {
@@ -143,31 +106,40 @@ async function handleCallback(callback: CallbackInfo | null) {
         verification = await verifyMehraPayment({ authority, refId, expectedAmount: payment.amount });
     } catch (error) {
         console.error("Mehra verify error:", error);
-        await markUnknown(payment.id, "Verify request failed");
-        await prisma.payment.updateMany({ where: { id: payment.id, status: { in: ["PENDING", "UNKNOWN", "FAILED"] } }, data: { candidateRef: String(refId) } });
-        return resultRedirect("pending", payment.orderId);
-    }
-
-    if (!verification.success) {
-        await markUnknown(
-            payment.id,
-            verification.message ?? "Mehra verification failed"
-        );
-
         await prisma.payment.updateMany({
-            where: {
-                id: payment.id,
-                status: { in: ["PENDING", "UNKNOWN", "FAILED"] },
-            },
+            where: { id: payment.id, status: { in: ["PENDING", "UNKNOWN", "FAILED"] } },
             data: {
+                status: "UNKNOWN",
                 candidateRef: String(refId),
-                gatewayCode: verification.code ?? null,
+                gatewayMessage: "Verify request failed (network/timeout)",
             },
         });
-
         return resultRedirect("pending", payment.orderId);
     }
 
+    const amountMismatch = verification.amount !== undefined && verification.amount !== payment.amount;
+    const refMismatch = verification.refId !== undefined && Number(verification.refId) !== refId;
+
+    if (!verification.success || amountMismatch || refMismatch) {
+        const reason = amountMismatch
+            ? "Amount mismatch"
+            : refMismatch
+                ? "RefId mismatch"
+                : JSON.stringify(
+                    verification.raw?.errors?.length ? verification.raw.errors : verification.message ?? "Verification rejected"
+                );
+
+        await prisma.payment.updateMany({
+            where: { id: payment.id, status: { in: ["PENDING", "UNKNOWN", "FAILED"] } },
+            data: {
+                status: "UNKNOWN",
+                candidateRef: String(refId),
+                gatewayCode: verification.code ?? null,
+                gatewayMessage: reason.slice(0, 2000),
+            },
+        });
+        return resultRedirect("pending", payment.orderId);
+    }
 
     // ثبت نهایی (اتمیک؛ در برابر callback همزمان امن است)
     await prisma.$transaction(async (tx) => {
@@ -179,7 +151,8 @@ async function handleCallback(callback: CallbackInfo | null) {
                 status: "PAID",
                 refId: BigInt(refId),
                 candidateRef: null,
-                gatewayCode: 100,
+                cardPan: verification.cardPan ?? payment.cardPan,
+                gatewayCode: verification.code ?? 200,
                 gatewayMessage: "Verified",
                 paidAt,
             },
