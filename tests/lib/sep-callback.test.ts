@@ -17,6 +17,31 @@ it.each([{ Token: '' }, { TerminalId: 'wrong' }, { ResNum: 'wrong' }, { State: '
   expect(verifySepPayment).not.toHaveBeenCalled()
   expect(db.order.updateMany).not.toHaveBeenCalled()
 })
+it.each([{ Token: 'x'.repeat(513) }, { ResNum: 'x'.repeat(129) }, { RefNum: 'x'.repeat(129) }])('rejects callbacks with oversized fields %j', async patch => {
+  expect(await handleSepCallback({ ...callback, ...patch })).toEqual({ status: 'failed' })
+  expect(db.payment.findUnique).not.toHaveBeenCalled()
+  expect(verifySepPayment).not.toHaveBeenCalled()
+})
+it('rejects a successful callback without a reference number', async () => {
+  expect(await handleSepCallback({ ...callback, RefNum: '' })).toEqual({ status: 'failed', orderId: payment.orderId })
+  expect(verifySepPayment).not.toHaveBeenCalled()
+  expect(db.$transaction).not.toHaveBeenCalled()
+})
+it.each([
+  { ...callback, State: 'CanceledByUser', Status: undefined },
+  { ...callback, State: undefined, Status: '1' },
+])('cancels the pending payment and order %j', async payload => {
+  expect(await handleSepCallback(payload)).toEqual({ status: 'canceled', orderId: payment.orderId })
+  expect(db.payment.updateMany).toHaveBeenCalledWith({ where: { id: payment.id, status: 'PENDING' }, data: { status: 'CANCELLED', gatewayMessage: 'User canceled at gateway' } })
+  expect(db.order.updateMany).toHaveBeenCalledWith({ where: { id: payment.orderId, status: 'PENDING' }, data: { status: 'CANCELLED' } })
+  expect(verifySepPayment).not.toHaveBeenCalled()
+})
+it('does not cancel an order when the payment is not pending', async () => {
+  db.payment.updateMany.mockResolvedValue({ count: 0 })
+  expect(await handleSepCallback({ ...callback, State: 'CanceledByUser' })).toEqual({ status: 'canceled', orderId: payment.orderId })
+  expect(db.order.updateMany).not.toHaveBeenCalled()
+  expect(verifySepPayment).not.toHaveBeenCalled()
+})
 it('rejects nonexistent payments and wrong providers', async () => {
   db.payment.findUnique.mockResolvedValueOnce(null).mockResolvedValueOnce({ ...payment, provider: 'MEHRA' })
   expect((await handleSepCallback(callback)).status).toBe('failed')
@@ -44,6 +69,19 @@ it('does not update the order again if another callback already finished', async
   db.payment.updateMany.mockResolvedValue({ count: 0 })
   db.payment.findUnique.mockResolvedValue({ ...payment, status: 'PAID' })
   expect((await handleSepCallback(callback)).status).toBe('success')
+  expect(db.order.updateMany).not.toHaveBeenCalled()
+})
+it('returns success without touching the order when a concurrent callback already marked it paid', async () => {
+  db.payment.findUnique.mockResolvedValueOnce(payment).mockResolvedValueOnce({ ...payment, status: 'PAID' })
+  db.payment.updateMany.mockResolvedValue({ count: 0 })
+  expect(await handleSepCallback(callback)).toEqual({ status: 'success', orderId: payment.orderId })
+  expect(db.$transaction).toHaveBeenCalledTimes(1)
+  expect(db.order.updateMany).not.toHaveBeenCalled()
+})
+it('returns pending when a concurrent callback left the payment not paid', async () => {
+  db.payment.findUnique.mockResolvedValueOnce(payment).mockResolvedValueOnce({ ...payment, status: 'CANCELLED' })
+  db.payment.updateMany.mockResolvedValue({ count: 0 })
+  expect(await handleSepCallback(callback)).toEqual({ status: 'pending', orderId: payment.orderId })
   expect(db.order.updateMany).not.toHaveBeenCalled()
 })
 it.each(['rejected', 'network'])('keeps unconfirmed %s payments UNKNOWN for retry', async mode => {
