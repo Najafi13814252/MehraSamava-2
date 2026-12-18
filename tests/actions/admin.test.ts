@@ -189,28 +189,28 @@ describe('payment review', () => {
   })
   it('marks unverified Mehra payments unknown and reports gateway errors', async () => {
     db.payment.findUnique.mockResolvedValue({ ...payment, provider: 'MEHRA', refId: BigInt(123) })
-    vi.mocked(verifyMehraPayment).mockResolvedValueOnce({ success: false, code: 17, message: 'declined', raw: { errors: ['bad', 'amount'] } })
+    vi.mocked(verifyMehraPayment).mockResolvedValueOnce({ success: false, amount: undefined, refId: undefined, cardPan: undefined, code: 17, message: 'declined', raw: { errors: ['bad', 'amount'] } })
     expect(await reverifyPayment('payment-1')).toEqual({ ok: false, message: 'درگاه پرداخت را تأیید نکرد.' })
     expect(db.payment.updateMany).toHaveBeenCalledWith({
       where: { id: payment.id, status: { not: 'PAID' } },
       data: { status: 'UNKNOWN', gatewayCode: 17, gatewayMessage: JSON.stringify(['bad', 'amount']).slice(0, 2000) },
     })
     db.payment.updateMany.mockClear()
-    vi.mocked(verifyMehraPayment).mockResolvedValueOnce({ success: false, code: undefined, message: 'nope', raw: null })
+    vi.mocked(verifyMehraPayment).mockResolvedValueOnce({ success: false, amount: undefined, refId: undefined, cardPan: undefined, code: undefined, message: 'nope', raw: null })
     await reverifyPayment('payment-1')
     expect(db.payment.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: 'UNKNOWN', gatewayCode: null, gatewayMessage: JSON.stringify('nope') }) }))
     db.payment.updateMany.mockClear()
-    vi.mocked(verifyMehraPayment).mockResolvedValueOnce({ success: false, code: undefined, message: undefined, raw: null })
+    vi.mocked(verifyMehraPayment).mockResolvedValueOnce({ success: false, amount: undefined, refId: undefined, cardPan: undefined, code: undefined, message: undefined, raw: null })
     await reverifyPayment('payment-1')
     expect(db.payment.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ gatewayMessage: JSON.stringify('Verification rejected') }) }))
     expect(db.order.update).not.toHaveBeenCalled()
   })
   it('marks verified payment paid and avoids a duplicate order update', async () => {
     db.payment.findUnique.mockResolvedValue({ ...payment, provider: 'MEHRA', refId: BigInt(123), cardPan: '603799******1234' })
-    vi.mocked(verifyMehraPayment).mockResolvedValue({ success: true, code: 0, message: 'ok', raw: {} })
+    vi.mocked(verifyMehraPayment).mockResolvedValue({ success: true, amount: undefined, refId: undefined, cardPan: undefined, code: 0, message: 'ok', raw: {} })
     db.payment.updateMany.mockResolvedValue({ count: 1 })
     expect(await reverifyPayment('payment-1')).toEqual({ ok: true, message: 'پرداخت تأیید شد.' })
-    expect(verifyMehraPayment).toHaveBeenCalledWith({ authority: payment.authority, refId: 123 })
+    expect(verifyMehraPayment).toHaveBeenCalledWith({ authority: payment.authority, refId: 123, expectedAmount: payment.amount })
     expect(db.payment.updateMany).toHaveBeenCalledWith({
       where: { id: payment.id, status: { not: 'PAID' } },
       data: {
@@ -244,7 +244,7 @@ it('reports invalid reference and offline verification without granting access',
   expect((await reverifyPayment(payment.id)).ok).toBe(false)
   vi.mocked(verifyMehraPayment).mockRejectedValue(new Error('offline'))
   expect((await reverifyPayment(payment.id)).ok).toBe(false)
-  expect(verifyMehraPayment).toHaveBeenCalledWith({ authority: payment.authority, refId: 123 })
+  expect(verifyMehraPayment).toHaveBeenCalledWith({ authority: payment.authority, refId: 123, expectedAmount: payment.amount })
   expect(db.order.update).not.toHaveBeenCalled()
 })
 it('rejects unsafe banner link schemes and allows internal and HTTPS destinations', async () => {

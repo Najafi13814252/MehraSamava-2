@@ -19,7 +19,7 @@ beforeEach(() => {
   vi.mocked(getCurrentUser).mockReset().mockResolvedValue(user as never)
   db.payment.findUnique.mockResolvedValue({ ...payment, provider: 'MEHRA' })
   db.payment.updateMany.mockResolvedValue({ count: 1 })
-  vi.mocked(verifyMehraPayment).mockReset().mockResolvedValue({ success: true, code: 0, message: 'ok', raw: {} })
+  vi.mocked(verifyMehraPayment).mockReset().mockResolvedValue({ success: true, amount: undefined, refId: undefined, cardPan: undefined, code: 100, message: 'ok', raw: {} })
   vi.mocked(handleSepCallback).mockReset()
   vi.mocked(isMockMode).mockReset().mockReturnValue(false)
   vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -39,20 +39,20 @@ it('marks a valid callback paid exactly once', async () => {
   expect(verifyMehraPayment).toHaveBeenCalledTimes(1)
   expect(db.order.update).toHaveBeenCalledTimes(1)
 })
-it('marks a payment failed and cancels its order when the user cancels at the gateway', async () => {
-  expect(status(await GET(callback({ Status: '108', RefId: '0' })))).toBe('failed')
+it('marks a payment canceled and cancels its order when the user cancels at the gateway', async () => {
+  expect(status(await GET(callback({ Status: '108', RefId: '0' })))).toBe('canceled')
   expect(db.payment.updateMany).toHaveBeenCalledWith({
-    where: { id: payment.id, status: { in: ['PENDING', 'UNKNOWN', 'FAILED'] } },
-    data: { status: 'FAILED', gatewayMessage: 'User cancelled payment at Mehra gateway', gatewayCode: null },
+    where: { id: payment.id, status: 'PENDING' },
+    data: { status: 'CANCELLED', gatewayCode: 108, gatewayMessage: 'User canceled at gateway' },
   })
   expect(db.order.updateMany).toHaveBeenCalledWith({
-    where: { id: payment.orderId, status: { not: 'PAID' } },
+    where: { id: payment.orderId, status: 'PENDING' },
     data: { status: 'CANCELLED' },
   })
   expect(verifyMehraPayment).not.toHaveBeenCalled()
   db.order.updateMany.mockClear()
   db.payment.updateMany.mockResolvedValue({ count: 0 })
-  expect(status(await GET(callback({ Status: '108' })))).toBe('failed')
+  expect(status(await GET(callback({ Status: '108' })))).toBe('canceled')
   expect(db.order.updateMany).not.toHaveBeenCalled()
 })
 it('keeps unknown gateway statuses and invalid refs pending', async () => {
@@ -111,14 +111,11 @@ it('hides the mock gateway unless mock mode is enabled', async () => {
   expect(new URL(response.headers.get('location')!).searchParams.get('Status')).toBe('108')
 })
 it('keeps a payment pending when Mehra verification is rejected', async () => {
-  vi.mocked(verifyMehraPayment).mockResolvedValue({ success: false, code: 17, message: 'declined', raw: { code: 17, message: 'declined' } })
+  vi.mocked(verifyMehraPayment).mockResolvedValue({ success: false, amount: undefined, refId: undefined, cardPan: undefined, code: 17, message: 'declined', raw: { code: 17, message: 'declined' } })
   expect(status(await GET(callback()))).toBe('pending')
   expect(db.order.update).not.toHaveBeenCalled()
   expect(db.payment.updateMany).toHaveBeenCalledWith(expect.objectContaining({
-    data: { status: 'UNKNOWN', gatewayMessage: 'declined' },
-  }))
-  expect(db.payment.updateMany).toHaveBeenCalledWith(expect.objectContaining({
-    data: { candidateRef: '123', gatewayCode: 17 },
+    data: { status: 'UNKNOWN', candidateRef: '123', gatewayCode: 17, gatewayMessage: JSON.stringify('declined') },
   }))
   for (const [query] of db.payment.updateMany.mock.calls) {
     expect(query.data).not.toHaveProperty('refId')
@@ -126,14 +123,11 @@ it('keeps a payment pending when Mehra verification is rejected', async () => {
   }
 })
 it('uses a generic message when verification fails without one', async () => {
-  vi.mocked(verifyMehraPayment).mockResolvedValue({ success: false, code: undefined, message: undefined, raw: null })
+  vi.mocked(verifyMehraPayment).mockResolvedValue({ success: false, amount: undefined, refId: undefined, cardPan: undefined, code: undefined, message: undefined, raw: null })
   expect(status(await GET(callback()))).toBe('pending')
   expect(db.order.update).not.toHaveBeenCalled()
   expect(db.payment.updateMany).toHaveBeenCalledWith(expect.objectContaining({
-    data: { status: 'UNKNOWN', gatewayMessage: 'Mehra verification failed' },
-  }))
-  expect(db.payment.updateMany).toHaveBeenCalledWith(expect.objectContaining({
-    data: { candidateRef: '123', gatewayCode: null },
+    data: { status: 'UNKNOWN', candidateRef: '123', gatewayCode: null, gatewayMessage: JSON.stringify('Verification rejected') },
   }))
 })
 it('rejects unknown payments, wrong providers and oversized callback fields', async () => {
@@ -162,7 +156,7 @@ it('rejects Mehra callbacks for payments belonging to SEP', async () => {
 it('keeps an invalid ref as a retry candidate without locking out a later genuine ref', async () => {
   vi.mocked(verifyMehraPayment).mockRejectedValueOnce(new Error('offline'))
   expect(status(await GET(callback({ RefId: '999' })))).toBe('pending')
-  expect(db.payment.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: { candidateRef: '999' } }))
+  expect(db.payment.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ candidateRef: '999', status: 'UNKNOWN' }) }))
   db.payment.findUnique.mockResolvedValue({ ...payment, provider: 'MEHRA', status: 'UNKNOWN', candidateRef: '999' })
   expect(status(await GET(callback()))).toBe('success')
 })
