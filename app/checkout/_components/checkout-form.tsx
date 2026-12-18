@@ -131,7 +131,7 @@ function CheckoutForm() {
                     disabled={!method || loading}
                     className="flex-1 py-3 disabled:opacity-50"
                 >
-                    {loading ? "در حال انتقال..." : "پرداخت و دریافت کتاب"}
+                    {loading ? "در حال انتقال..." : "پرداخت"}
                 </Button>
 
                 <Link

@@ -27,7 +27,7 @@ async function HomeContent() {
     return <div className="space-y-12 sm:space-y-16">
         {user && <div className="space-y-4"><div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-lg font-bold">سلام {user.name}، خوش آمدید</h2><Link className="text-sm text-primary" href="/profile/my-library">کتابخانه من ←</Link></div><ResumeListening userId={user.id} fallbackBook={owned?.[0]} /></div>}
         {banners.length > 0 && <section className="flex flex-col gap-4">{banners.map((banner) => {
-            const image = <Image src={banner.imageUrl} alt={banner.title} width={1200} height={400} sizes="(max-width: 900px) 100vw, 1100px" className="h-auto w-full rounded-2xl object-cover" />
+            const image = <Image src={banner.imageUrl} alt={banner.title} width={800} height={600} sizes="(max-width: 800px) 100vw, 1100px" className="h-auto w-full rounded-2xl object-cover" />
             return <div key={banner.id}>{banner.link ? <Link href={banner.link}>{image}</Link> : image}</div>
         })}</section>}
         <section className="home-hero">
